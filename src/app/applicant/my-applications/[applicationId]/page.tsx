@@ -20,6 +20,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { Timeline } from "@/components/ui/timeline";
 import { DocumentDownloadButton } from "@/components/ui/document-download-button";
 import { actionButtonStyles } from "@/components/ui/action-button";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 
 interface PageProps {
   params: Promise<{ applicationId: string }>;
@@ -116,9 +117,16 @@ function getStatusSummary(status: string, paymentStatus?: string | null): { mean
     };
   }
 
+  if ((status as string) === "For Renewal") {
+    return {
+      meaning: "One (1) full year has passed since your business permit was issued. Your permit status has automatically transitioned to For Renewal.",
+      nextStep: "Proceed to Business Permit Renewal to renew your permit for the next validity term.",
+    };
+  }
+
   if (status === "Released") {
     return {
-      meaning: "Your permit or certificate has been released.",
+      meaning: "Your permit or certificate has been released and is active for 1 full year from issuance before automatically transitioning to For Renewal.",
       nextStep: "Submit or review Business Location details if required.",
     };
   }
@@ -190,6 +198,7 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
     "Approved for Payment",
     "For Release",
     "Released",
+    "For Renewal",
   ].includes(application.status);
   const ownerName = readText(formData, ["ownerName"]);
   const ownerFirstName = readText(formData, ["ownerFirstName"], "");
@@ -207,9 +216,100 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
         subtitle={application.applicationNumber}
         badge={<StatusBadge status={application.status} />}
         actions={
-          <Link href="/applicant/my-applications" className={actionButtonStyles("secondary", "sm")}>
-            Back to My Applications
-          </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <ProcessDocumentPrintTrigger
+                buttonLabel="Print Application Form"
+                documentTitle="APPLICATION VERIFICATION & STATUS SUMMARY"
+                subtitle={`${application.applicationType} Application • ${readText(formData, ["businessName"])}`}
+                referenceNumber={application.applicationNumber}
+                statusLabel={application.status}
+                sections={[
+                  {
+                    title: "Business & Owner Information",
+                    fields: [
+                      { label: "Application Number", value: application.applicationNumber },
+                      { label: "Application Type", value: application.applicationType },
+                      { label: "Business Name", value: readText(formData, ["businessName"]) },
+                      { label: "Trade Name", value: readText(formData, ["tradeName"]) },
+                      { label: "Owner / Responsible Person", value: ownerName },
+                      { label: "Business Type", value: readText(formData, ["businessType"]) },
+                      { label: "Registration Number", value: readText(formData, ["registrationNumber"]) },
+                      { label: "TIN", value: readText(formData, ["tin"]) },
+                      { label: "Line of Business", value: readText(formData, ["lineOfBusiness"]) },
+                      { label: "Business Activity", value: readText(formData, ["businessActivity"]) },
+                      { label: "Business Address", value: readText(formData, ["businessAddress"]) },
+                      { label: "Contact Email / Phone", value: `${readText(formData, ["email"])} / ${readText(formData, ["phone"])}` },
+                    ],
+                  },
+                  {
+                    title: "Operations, Workforce & Submission Summary",
+                    fields: [
+                      { label: "Total Employees", value: readText(formData, ["totalEmployees"]) },
+                      { label: "Male / Female Employees", value: `${readText(formData, ["maleEmployees"])} / ${readText(formData, ["femaleEmployees"])}` },
+                      { label: "Employees Within E.B. Magalona", value: readText(formData, ["employeesWithinMunicipality"]) },
+                      { label: "Residents Not Residing in E.B. Magalona", value: readText(formData, ["employeesOutsideMunicipality"], "0") },
+                      { label: "Business Area / Floor Area", value: `${readText(formData, ["businessArea"])} / ${readText(formData, ["totalFloorArea"])}` },
+                      { label: "Property Ownership", value: readText(formData, ["propertyOwnership"]) },
+                      { label: "Date Submitted", value: application.submittedAt ? new Date(application.submittedAt).toLocaleString("en-PH") : "-" },
+                      { label: "Payment OR Number", value: activePayment?.transactionNumber ?? "-" },
+                    ],
+                  },
+                ]}
+                tableSection={{
+                  title: "Uploaded Documentary Requirements",
+                  headers: ["Document Requirement", "Uploaded File", "Validation Status", "Uploaded At"],
+                  rows: (application.documents ?? []).map((doc: any) => [
+                    doc.documentName ?? "-",
+                    doc.fileName ?? "-",
+                    mapDocumentValidationStatusToUi(doc.validationStatus),
+                    formatUploadTimestamp(doc.uploadedAt),
+                  ]),
+                }}
+                narrativeSections={[
+                  ...(latestBploRemarks
+                    ? [{ title: "Latest BPLO Remarks", content: latestBploRemarks }]
+                    : []),
+                  ...(application.history.length > 0
+                    ? [
+                        {
+                          title: "Workflow Timeline Summary",
+                          content: application.history
+                            .map(
+                              (item: any) =>
+                                `${new Date(item.createdAt).toLocaleString("en-PH")} — ${item.fromStatus ? `${item.fromStatus} -> ` : ""}${item.toStatus}${item.remarks ? ` (${item.remarks})` : ""}`
+                            )
+                            .join("\n"),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+              {["Assessed", "Approved for Payment", "Paid", "For Release", "Released", "For Renewal"].includes(application.status) ? (
+                <Link href="/applicant/top" className={actionButtonStyles("secondary", "sm")}>
+                  View / Print TOP
+                </Link>
+              ) : null}
+              {application.status === "Released" || application.status === "For Release" || (application.status as string) === "For Renewal" ? (
+                application.applicationType === "CLOSURE" ? (
+                  <Link
+                    href={`/applicant/closure-certificates/${application.id}`}
+                    className={actionButtonStyles("primary", "sm")}
+                  >
+                    Print Closure Certificate
+                  </Link>
+                ) : (
+                  <Link
+                    href={`/applicant/permits/${application.id}`}
+                    className={actionButtonStyles("primary", "sm")}
+                  >
+                    Print Business Permit
+                  </Link>
+                )
+              ) : null}
+              <Link href="/applicant/my-applications" className={actionButtonStyles("secondary", "sm")}>
+                Back to My Applications
+              </Link>
+            </div>
         }
       />
 
@@ -364,10 +464,45 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
             />
           ) : null}
 
+          {(application.status as string) === "For Renewal" ? (
+            <InfoBanner
+              title="Permit is Now For Renewal (1-Year Validity Completed)"
+              description={
+                (application as any).renewalEligibleAt
+                  ? `One (1) full year has passed since permit issuance (completed on ${new Date((application as any).renewalEligibleAt).toLocaleDateString("en-PH")}). Your permit status has automatically updated to For Renewal.`
+                  : "One (1) full year has passed since permit issuance. Your permit status has automatically updated to For Renewal."
+              }
+              variant="warning"
+              action={
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/applicant/application/renewal"
+                    className={actionButtonStyles("primary", "sm")}
+                  >
+                    Renew Business Permit
+                  </Link>
+                  {application.applicationType !== "CLOSURE" &&
+                  application.permitIssuance?.documentType === "BUSINESS_PERMIT" ? (
+                    <Link
+                      href={`/applicant/permits/${application.id}`}
+                      className={actionButtonStyles("secondary", "sm")}
+                    >
+                      View Previous Permit
+                    </Link>
+                  ) : null}
+                </div>
+              }
+            />
+          ) : null}
+
           {application.status === "Released" ? (
             <InfoBanner
               title="Application completed"
-              description="Your permit or closure certificate has been released. You may continue to Business Location if follow-up details are needed."
+              description={
+                (application as any).renewalEligibleAt
+                  ? `Your permit has been released and is active for 1 year. It will automatically transition to For Renewal on ${new Date((application as any).renewalEligibleAt).toLocaleDateString("en-PH")}${(application as any).daysUntilRenewal ? ` (${(application as any).daysUntilRenewal} day(s) remaining)` : ""} and cannot be renewed before 1 year has passed.`
+                  : "Your permit or closure certificate has been released. Business permits remain active for 1 year before automatically transitioning to For Renewal."
+              }
               variant="success"
               action={
                 <div className="flex flex-wrap gap-2">
@@ -533,6 +668,7 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
               <p><strong>Male Employees:</strong> {readText(formData, ["maleEmployees"])}</p>
               <p><strong>Female Employees:</strong> {readText(formData, ["femaleEmployees"])}</p>
               <p><strong>Employees within Municipality:</strong> {readText(formData, ["employeesWithinMunicipality"])}</p>
+              <p><strong>Residents Not Residing in E.B. Magalona:</strong> {readText(formData, ["employeesOutsideMunicipality"])}</p>
               <p><strong>Delivery Vehicles:</strong> {readText(formData, ["deliveryVehicles"])}</p>
             </div>
           </SectionCard>

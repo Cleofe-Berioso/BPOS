@@ -42,7 +42,7 @@ function formatRelativeTime(dateString: string): string {
     if (diffHour < 24) return `${diffHour}h ago`;
     const diffDay = Math.floor(diffHour / 24);
     if (diffDay < 7) return `${diffDay}d ago`;
-    return date.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+    return date.toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "Asia/Manila" });
   } catch {
     return dateString;
   }
@@ -56,6 +56,7 @@ function formatFullTimestamp(dateString: string): string {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
+      timeZone: "Asia/Manila",
     });
   } catch {
     return dateString;

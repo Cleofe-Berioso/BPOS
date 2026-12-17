@@ -32,7 +32,6 @@ interface OutcomeCategory {
     | "submitted"
     | "approvals"
     | "inspections"
-    | "logins"
     | "paymentVerification"
     | "permitReleases"
     | "returnsRejections"
@@ -56,11 +55,6 @@ const CATEGORIES: OutcomeCategory[] = [
     key: "inspections",
     label: "Inspections",
     color: "#7A9A8B",
-  },
-  {
-    key: "logins",
-    label: "Logins (if tracked)",
-    color: "#576858",
   },
   {
     key: "paymentVerification",
@@ -263,7 +257,7 @@ export function DailyTransactionOutcomesChart({
   // Aggregate totals per category across the period
   const { categoryTotals, totalAllOutcomes } = useMemo(() => {
     const totals: Record<string, number> = {
-      submitted: 0, approvals: 0, inspections: 0, logins: 0,
+      submitted: 0, approvals: 0, inspections: 0,
       paymentVerification: 0, permitReleases: 0, returnsRejections: 0, smsSent: 0,
     };
     let grandTotal = 0;

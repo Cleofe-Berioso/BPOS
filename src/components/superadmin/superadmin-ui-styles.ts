@@ -1,6 +1,6 @@
 /** Shared Superadmin portal presentational classes (Batch 8F). */
 
-export const superadminFormControlClass = "w-full text-sm";
+export const superadminFormControlClass = "w-full px-3.5 py-2.5 text-sm";
 
 export const superadminSummaryTileClass =
   "rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--muted-surface)] p-3.5 sm:p-4";

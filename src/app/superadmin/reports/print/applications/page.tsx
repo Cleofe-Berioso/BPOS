@@ -84,6 +84,8 @@ export default async function ApplicationSummaryReportPage({ searchParams }: Pag
   if (params.applicationType) currentQuery.set("applicationType", params.applicationType);
   const csvExportUrl = `/api/superadmin/reports/export?reportType=applications${currentQuery.toString() ? `&${currentQuery.toString()}` : ""}`;
 
+  const allRows = tableRows as unknown as Record<string, unknown>[];
+
   return (
     <div className="report-print-container mx-auto max-w-[1200px] space-y-6 p-4 sm:p-8">
       <ReportPageHeader
@@ -191,13 +193,13 @@ export default async function ApplicationSummaryReportPage({ searchParams }: Pag
         title="Summary Statistics"
         description="Headline counts for the filtered application population."
       >
-        <ReportSummaryCard
+        <ReportSummaryCard reportTitle={meta.title} reportPeriod={meta.dateRange}
           items={[
-            { label: "Total Records", value: rows.length, hint: "Applications in scope" },
-            { label: "New", value: totalNew, hint: "First-time business filings" },
-            { label: "Renewal", value: totalRenewal, hint: "Continuing business filings" },
-            { label: "Closure", value: totalClosure, hint: "Exit / retirement filings" },
-            { label: "Released", value: totalReleased, hint: "Completed through release" },
+            { label: "Total Records", matchingRows: allRows, matchingColumns: COLUMNS, value: rows.length, hint: "Applications in scope" },
+            { label: "New", matchingRows: allRows.filter((r) => r.applicationType === "New"), matchingColumns: COLUMNS, value: totalNew, hint: "First-time business filings" },
+            { label: "Renewal", matchingRows: allRows.filter((r) => r.applicationType === "Renewal"), matchingColumns: COLUMNS, value: totalRenewal, hint: "Continuing business filings" },
+            { label: "Closure", matchingRows: allRows.filter((r) => r.applicationType === "Closure"), matchingColumns: COLUMNS, value: totalClosure, hint: "Exit / retirement filings" },
+            { label: "Released", matchingRows: allRows.filter((r) => r.status === "Released"), matchingColumns: COLUMNS, value: totalReleased, hint: "Completed through release" },
           ]}
         />
       </ReportSection>
@@ -210,7 +212,7 @@ export default async function ApplicationSummaryReportPage({ searchParams }: Pag
       {rows.length === 0 ? (
         <ReportEmptyState description="No applications match the selected filters. Adjust the date range, status, or application type and try again." />
       ) : (
-        <ReportTable
+        <ReportTable reportTitle={meta.title} reportPeriod={meta.dateRange}
           caption={`${rows.length.toLocaleString("en-PH")} record${rows.length !== 1 ? "s" : ""}`}
           columns={COLUMNS}
           rows={(tableRows as unknown) as Record<string, unknown>[]}

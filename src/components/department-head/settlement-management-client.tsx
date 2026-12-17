@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import { LoadingState } from "@/components/ui/loading-state";
 import {
+  dhFormControlClass,
   dhPanelClass,
   dhSelectableCardClass,
   dhSelectableCardIdleClass,
@@ -17,6 +18,7 @@ import { InfoBanner } from "@/components/ui/info-banner";
 import { SectionCard } from "@/components/ui/section-card";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 import { DEFAULT_PAGE_SIZE, type PaginationPageSize } from "@/lib/pagination";
 
 type SettlementRow = {
@@ -61,6 +63,26 @@ export function SettlementManagementClient() {
   const [pageSize, setPageSize] = useState<PaginationPageSize>(DEFAULT_PAGE_SIZE);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter((row) =>
+      [
+        row.applicationNumber,
+        row.inspectionId,
+        row.businessName,
+        row.tradeName,
+        row.ownerName,
+        row.applicantName,
+        row.lineOfBusiness,
+        row.violationSeverity,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query))
+    );
+  }, [rows, searchQuery]);
 
   const selected = useMemo(() => rows.find((row) => row.inspectionId === selectedId) ?? null, [rows, selectedId]);
 
@@ -129,16 +151,42 @@ export function SettlementManagementClient() {
       <SectionCard
         fill
         title="Eligible Cases"
-        description="Ready for settlement"
+        description={
+          searchQuery.trim()
+            ? `${filteredRows.length} of ${rows.length} shown • Ready for settlement`
+            : "Ready for settlement"
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
-        {loading ? (
+          <div className="mb-2.5 flex items-center gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search application #, business, owner, severity…"
+              aria-label="Search settlement cases"
+              className={`flex-1 ${dhFormControlClass}`}
+            />
+            {searchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+          {loading ? (
           <LoadingState message="Loading eligible cases…" compact />
         ) : rows.length === 0 ? (
           <div className={dhPanelClass}>No eligible settlement cases found.</div>
         ) : (
           <div className="space-y-2">
-            {rows.map((row) => {
+            {filteredRows.length === 0 ? (
+              <div className={dhPanelClass}>No settlement cases match your search.</div>
+            ) : (
+              filteredRows.map((row) => {
               const active = selectedId === row.inspectionId;
               return (
                 <button
@@ -156,7 +204,7 @@ export function SettlementManagementClient() {
                   </div>
                 </button>
               );
-            })}
+            }))}
           </div>
         )}
         <div className="mt-3">
@@ -183,6 +231,50 @@ export function SettlementManagementClient() {
         fill
         title="Case Details"
         description={selected ? `${selected.applicationNumber ?? selected.inspectionId} • ${selected.businessName}` : "Select a case from the list."}
+        action={
+          selected ? (
+            <ProcessDocumentPrintTrigger
+              buttonLabel="Print Settlement Record"
+              documentTitle="VIOLATION SETTLEMENT ORDER & CASE RECORD"
+              officeName="Office of the Department Head — BPLO"
+              subtitle={selected.businessName}
+              referenceNumber={selected.applicationNumber ?? selected.inspectionId}
+              statusLabel="Flagged / Unsettled"
+              sections={[
+                {
+                  title: "Business & Case Details",
+                  fields: [
+                    { label: "Case / Application Reference", value: selected.applicationNumber ?? selected.inspectionId },
+                    { label: "Permit Number", value: selected.permitOrCertificateNumber ?? "N/A" },
+                    { label: "Business Name", value: selected.businessName },
+                    { label: "Trade Name", value: selected.tradeName ?? "-" },
+                    { label: "Owner / Applicant", value: `${selected.ownerName} / ${selected.applicantName}` },
+                    { label: "Line of Business", value: selected.lineOfBusiness },
+                    { label: "Business Address", value: selected.businessAddress },
+                    { label: "Non-Compliance Type", value: selected.nonComplianceType ?? "-" },
+                    { label: "Violation Severity", value: selected.violationSeverity ?? "-" },
+                    { label: "Case Status", value: "Flagged / Unsettled" },
+                    { label: "Verified Date", value: formatDateTime(selected.verifiedAt) },
+                    { label: "Compliance Deadline", value: formatDateTime(selected.deadlineAt) },
+                  ],
+                },
+              ]}
+              narrativeSections={[
+                {
+                  title: "Inspection & Verification Remarks",
+                  content: [
+                    `Inspection Remarks: ${selected.inspectionRemarks ?? "No comment provided."}`,
+                    `Department Head Verification Remarks: ${selected.verificationRemarks ?? "No remarks recorded."}`,
+                  ].join("\n"),
+                },
+              ]}
+              signatories={[
+                { label: "Issued By", role: "Department Head — BPLO" },
+                { label: "Conformed By", name: selected.ownerName, role: "Business Owner / Authorized Representative" },
+              ]}
+            />
+          ) : undefined
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
         {!selected ? (
@@ -295,6 +387,7 @@ export function SettlementManagementClient() {
                 <textarea
                   aria-label="Settlement remarks"
                   value={remarksInput}
+                  maxLength={250}
                   onChange={(e) => setRemarksInput(e.target.value)}
                   className="w-full rounded-md border p-2 text-sm"
                   rows={5}

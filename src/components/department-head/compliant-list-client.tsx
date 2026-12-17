@@ -8,6 +8,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import { LoadingState } from "@/components/ui/loading-state";
 import {
+  dhFormControlClass,
   dhPanelClass,
   dhSelectableCardActiveClass,
   dhSelectableCardClass,
@@ -17,6 +18,7 @@ import {
   dhSummaryValueClass,
 } from "@/components/department-head/department-head-ui-styles";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 import { DEFAULT_PAGE_SIZE, type PaginationPageSize } from "@/lib/pagination";
 
 type CompliantListRow = {
@@ -59,6 +61,25 @@ export function CompliantListClient() {
   const [pageSize, setPageSize] = useState<PaginationPageSize>(DEFAULT_PAGE_SIZE);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter((row) =>
+      [
+        row.applicationNumber,
+        row.businessName,
+        row.tradeName,
+        row.permitOrCertificateNumber,
+        row.ownerName,
+        row.applicantName,
+        row.lineOfBusiness,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query))
+    );
+  }, [rows, searchQuery]);
 
   const selected = useMemo(() => rows.find((row) => row.inspectionId === selectedId) ?? null, [rows, selectedId]);
 
@@ -119,16 +140,42 @@ export function CompliantListClient() {
       <SectionCard
         fill
         title="Compliant Inspections"
-        description="VERIFIED_COMPLIANT only"
+        description={
+          searchQuery.trim()
+            ? `${filteredRows.length} of ${rows.length} shown • VERIFIED_COMPLIANT only`
+            : "VERIFIED_COMPLIANT only"
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
-        {loading ? (
+          <div className="mb-2.5 flex items-center gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search application #, permit #, business, owner…"
+              aria-label="Search compliant inspections"
+              className={`flex-1 ${dhFormControlClass}`}
+            />
+            {searchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+          {loading ? (
           <LoadingState message="Loading compliant list…" compact />
         ) : rows.length === 0 ? (
           <EmptyState title="No compliant inspections yet" description="Verified compliant inspections will appear here after Department Head verification." />
         ) : (
           <div className="space-y-2">
-            {rows.map((row) => {
+            {filteredRows.length === 0 ? (
+              <div className={dhPanelClass}>No compliant inspections match your search.</div>
+            ) : (
+              filteredRows.map((row) => {
               const active = selectedId === row.inspectionId;
               return (
                 <button
@@ -142,7 +189,7 @@ export function CompliantListClient() {
                   <p className="mt-1 ui-caption">Status: {row.inspectionStatus}</p>
                 </button>
               );
-            })}
+            }))}
           </div>
         )}
         <div className="mt-3">
@@ -169,6 +216,52 @@ export function CompliantListClient() {
         fill
         title="Compliant Details"
         description={selected ? `${selected.applicationNumber} • ${selected.businessName}` : "Select a compliant inspection."}
+        action={
+          selected ? (
+            <ProcessDocumentPrintTrigger
+              buttonLabel="Print Compliance Report"
+              documentTitle="CERTIFICATE OF INSPECTION COMPLIANCE"
+              officeName="Office of the Department Head — BPLO"
+              subtitle={`${selected.businessName}${selected.tradeName ? ` / ${selected.tradeName}` : ""}`}
+              referenceNumber={selected.applicationNumber}
+              statusLabel={selected.inspectionStatus}
+              sections={[
+                {
+                  title: "Business Profile",
+                  fields: [
+                    { label: "Application Number", value: selected.applicationNumber },
+                    { label: "Permit Number", value: selected.permitOrCertificateNumber ?? "N/A" },
+                    { label: "Business Name", value: selected.businessName },
+                    { label: "Trade Name", value: selected.tradeName ?? "-" },
+                    { label: "Owner / Applicant", value: `${selected.ownerName} / ${selected.applicantName}` },
+                    { label: "Business Type", value: selected.businessType },
+                    { label: "Line of Business", value: selected.lineOfBusiness },
+                    { label: "Business Address", value: selected.businessAddress },
+                  ],
+                },
+                {
+                  title: "Inspection & Verification Summary",
+                  fields: [
+                    { label: "Compliance Status", value: selected.inspectionStatus },
+                    { label: "Date Inspected", value: formatDateTime(selected.inspectionDate) },
+                    { label: "Date Verified", value: formatDateTime(selected.verifiedAt) },
+                    { label: "Verified By", value: selected.verifiedBy },
+                  ],
+                },
+              ]}
+              narrativeSections={[
+                {
+                  title: "JIT Inspection Comment / Remarks",
+                  content: selected.jitComment ?? "No comment provided.",
+                },
+              ]}
+              signatories={[
+                { label: "Verified By", name: selected.verifiedBy, role: "Department Head — BPLO" },
+                { label: "Acknowledged By", name: selected.ownerName, role: "Business Owner / Authorized Representative" },
+              ]}
+            />
+          ) : undefined
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
         {message ? (

@@ -103,7 +103,7 @@ export default async function MonthlySummaryReportPage({ searchParams }: PagePro
         title="Key Performance Indicators"
         description="Headline counts that answer whether the municipality processed filings, released documents, and maintained oversight."
       >
-        <ReportSummaryCard
+        <ReportSummaryCard reportTitle={meta.title} reportPeriod={summary.periodLabel}
           items={[
             {
               label: "Applications Submitted",
@@ -136,9 +136,8 @@ export default async function MonthlySummaryReportPage({ searchParams }: PagePro
               hint: "Payment proofs verified by BPLO",
             },
             {
-              label: "Payment Amount",
+              label: "Projected Assessment Amount",
               value: formatReportCurrency(summary.verifiedPaymentAmount),
-              hint: "Total verified payment value",
             },
             {
               label: "BPLO Actions",
@@ -157,7 +156,7 @@ export default async function MonthlySummaryReportPage({ searchParams }: PagePro
         {typeRows.length === 0 ? (
           <ReportNarrative paragraphs={["No applications were submitted during this month."]} />
         ) : (
-          <ReportTable
+          <ReportTable reportTitle={meta.title} reportPeriod={summary.periodLabel}
             caption={`${summary.applicationsSubmitted.toLocaleString("en-PH")} total submission${summary.applicationsSubmitted === 1 ? "" : "s"}`}
             columns={[
               { key: "category", label: "Application Type" },
@@ -178,7 +177,7 @@ export default async function MonthlySummaryReportPage({ searchParams }: PagePro
         {statusRows.length === 0 ? (
           <ReportNarrative paragraphs={["No status breakdown is available because no applications were submitted."]} />
         ) : (
-          <ReportTable
+          <ReportTable reportTitle={meta.title} reportPeriod={summary.periodLabel}
             caption="Status distribution for submissions in the selected month"
             columns={[
               { key: "status", label: "Status" },
@@ -195,7 +194,7 @@ export default async function MonthlySummaryReportPage({ searchParams }: PagePro
         title="Compliance, Notifications & Accounts"
         description="Supporting signals for field enforcement, applicant communication, and portal adoption."
       >
-        <ReportSummaryCard
+        <ReportSummaryCard reportTitle={meta.title} reportPeriod={summary.periodLabel}
           description="These indicators explain whether inspections, SMS alerts, and account registrations kept pace with filing activity."
           items={[
             {

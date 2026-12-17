@@ -177,7 +177,6 @@ export default async function PermitIssuanceDetailPage({
         <SectionCard title="Payment Summary">
           <div className="grid gap-2 text-sm text-[var(--ink-muted)] md:grid-cols-2">
             <p>TOP Number: <strong>{detail.paymentSummary.topNumber ?? "-"}</strong></p>
-            <p>Total Amount Paid: <strong>{money(detail.paymentSummary.totalAmountPaid)}</strong></p>
             <p>Payment Ref / OR: <strong>{detail.paymentSummary.paymentReferenceNumber ?? "-"}</strong></p>
             <p>Payment Verification: <strong>{mapPaymentStatusToUi(detail.paymentSummary.paymentVerificationStatus)}</strong></p>
           </div>

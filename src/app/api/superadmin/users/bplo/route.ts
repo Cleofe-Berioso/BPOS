@@ -18,7 +18,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const parsed = parseCreateBploAccountInput(body as Record<string, unknown>);
+  const rawBody = (body ?? {}) as Record<string, unknown>;
+  const requestedRole = typeof rawBody.role === "string" ? rawBody.role.trim().toUpperCase() : "BPLO";
+  if (requestedRole !== "BPLO" && requestedRole !== "JIT") {
+    return NextResponse.json({ error: "Invalid staff role. Must be BPLO or JIT." }, { status: 400 });
+  }
+  const targetRole = requestedRole as "BPLO" | "JIT";
+
+  const parsed = parseCreateBploAccountInput(rawBody);
   if (parsed.ok === false) {
     return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
@@ -48,7 +55,7 @@ export async function POST(req: Request) {
       suffix: suffix || null,
       email: normalizedEmail,
       passwordHash,
-      role: "BPLO",
+      role: targetRole,
       isActive: true,
     },
     select: {
@@ -70,11 +77,11 @@ export async function POST(req: Request) {
     module: "USER_MANAGEMENT",
     entityType: "USER",
     entityId: user.userId,
-    description: "IT Administrator created new BPLO staff account",
+    description: `IT Administrator created new ${targetRole} staff account`,
     metadata: {
       newUserId: user.userId,
       newUserEmail: user.email,
-      newUserRole: "BPLO",
+      newUserRole: targetRole,
     },
   });
 

@@ -42,8 +42,8 @@ import { buildReleaseSmsMessage } from "@/lib/sms";
 
 describe("WB-COPY — reports, narratives, notifications, resubmit", () => {
   it("WB-RPT-01 printable report date/currency/label helpers", () => {
-    expect(parseDateRangeStart("2026-01-15")?.toISOString()).toBe("2026-01-15T00:00:00.000Z");
-    expect(parseDateRangeEnd("2026-01-15")?.toISOString()).toBe("2026-01-15T23:59:59.999Z");
+    expect(parseDateRangeStart("2026-01-15")?.toISOString()).toBe("2026-01-14T16:00:00.000Z");
+    expect(parseDateRangeEnd("2026-01-15")?.toISOString()).toBe("2026-01-15T15:59:59.999Z");
     expect(parseDateRangeStart("")).toBeUndefined();
     expect(formatReportDateRange()).toBe("All dates");
     expect(formatReportCurrency(1234.5)).toMatch(/₱/);
@@ -118,7 +118,7 @@ describe("WB-COPY — reports, narratives, notifications, resubmit", () => {
         closedCount: 1,
         withPermit: 4,
       }).bullets
-    ).toHaveLength(4);
+    ).toHaveLength(3);
 
     expect(
       buildClosureReportNarrative({
@@ -134,11 +134,10 @@ describe("WB-COPY — reports, narratives, notifications, resubmit", () => {
         total: 4,
         totalCompliant: 2,
         totalNonCompliant: 1,
-        totalPendingReview: 0,
         pendingVerification: 1,
         dateRange: "All dates",
       }).bullets.length
-    ).toBeGreaterThan(3);
+    ).toBeGreaterThan(2);
 
     expect(buildAuditTrailReportNarrative({ total: 0, dateRange: "All dates" }).paragraphs[0]).toMatch(
       /No audit/
@@ -195,13 +194,11 @@ describe("WB-COPY — reports, narratives, notifications, resubmit", () => {
 
     // TC-SMS-RELEASE-01 (copy contract): FOR_RELEASE SMS body includes applicant, business, ref.
     const releaseSms = buildReleaseSmsMessage({
-      applicantName: "Juan Dela Cruz",
-      businessName: "Juan Store",
       applicationNumber: "APP-2026-001",
-      status: "FOR_RELEASE",
+      releaseDate: new Date("2026-10-07T00:00:00Z"),
     });
     expect(releaseSms).toContain("APP-2026-001");
-    expect(releaseSms).toContain("FOR_RELEASE");
-    expect(releaseSms).toMatch(/BPLO release instructions/i);
+    expect(releaseSms).toMatch(/approved and is ready for release/i);
+    expect(releaseSms).toMatch(/claim your permit\/certificate starting/i);
   });
 });

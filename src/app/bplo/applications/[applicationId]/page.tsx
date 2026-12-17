@@ -14,6 +14,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { Timeline } from "@/components/ui/timeline";
 import { actionButtonStyles } from "@/components/ui/action-button";
+import { mapDocumentValidationStatusToUi } from "@/lib/document-validation";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 import {
   bploPanelClass,
   bploSummaryLabelClass,
@@ -185,9 +187,67 @@ export default async function BploApplicationDetailPage({ params }: PageProps) {
         subtitle={application.applicationNumber}
         badge={<StatusBadge status={application.status as ApplicationStatus} />}
         actions={
-          <Link href="/bplo/applications" className={actionButtonStyles("secondary", "sm")}>
-            Back to Queue
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <ProcessDocumentPrintTrigger
+              buttonLabel="Print Application Review Sheet"
+              documentTitle="BPLO APPLICATION REVIEW & VERIFICATION SHEET"
+              subtitle={`${application.applicationType} Application • ${application.businessName}`}
+              referenceNumber={application.applicationNumber}
+              statusLabel={application.status}
+              sections={[
+                {
+                  title: "Business & Taxpayer Information",
+                  fields: [
+                    { label: "Application Number", value: application.applicationNumber },
+                    { label: "Application Type", value: application.applicationType },
+                    { label: "Business Name", value: readText(formData, ["businessName"], application.businessName) },
+                    { label: "Trade Name", value: readText(formData, ["tradeName"]) },
+                    { label: "Applicant / Taxpayer", value: applicantName },
+                    { label: "Owner / Responsible Person", value: ownerName },
+                    { label: "Business Type", value: readText(formData, ["businessType"]) },
+                    { label: "Registration Number", value: readText(formData, ["registrationNumber"]) },
+                    { label: "TIN", value: readText(formData, ["tin"]) },
+                    { label: "Line of Business", value: readText(formData, ["lineOfBusiness"]) },
+                    { label: "Business Address", value: readText(formData, ["businessAddress"]) },
+                    { label: "Contact Email / Phone", value: `${application.applicant.email} / ${applicantContactNumber}` },
+                  ],
+                },
+                {
+                  title: "Operations & Workforce Declarations",
+                  fields: [
+                    { label: "Business Activity", value: readText(formData, ["businessActivity"]) },
+                    { label: "Business / Floor Area (sqm)", value: `${readText(formData, ["businessArea"])} / ${readText(formData, ["totalFloorArea"])}` },
+                    { label: "Asset Size", value: readText(formData, ["assetSize"]) },
+                    { label: "Property Ownership", value: readText(formData, ["propertyOwnership"]) },
+                    { label: "Total Employees", value: readText(formData, ["totalEmployees"]) },
+                    { label: "Male / Female Employees", value: `${readText(formData, ["maleEmployees"])} / ${readText(formData, ["femaleEmployees"])}` },
+                    { label: "Employees Within Municipality", value: readText(formData, ["employeesWithinMunicipality"]) },
+                    { label: "Residents Not Residing in E.B. Magalona", value: readText(formData, ["employeesOutsideMunicipality"], "0") },
+                    { label: "Delivery Vehicles", value: readText(formData, ["deliveryVehicles"]) },
+                    { label: "Submitted Date", value: application.submittedAt ? formatDateTime(application.submittedAt) : "-" },
+                  ],
+                },
+              ]}
+              tableSection={{
+                title: "Documentary Requirements & Validation Status",
+                headers: ["Requirement Name", "Uploaded File", "Validation Status", "Remarks"],
+                rows: (application.documents ?? []).map((doc: any) => [
+                  doc.documentName ?? "-",
+                  doc.fileName ?? "-",
+                  mapDocumentValidationStatusToUi(doc.validationStatus),
+                  doc.validationRemarks ?? "-",
+                ]),
+              }}
+              narrativeSections={
+                latestRemarks?.remarks
+                  ? [{ title: "Latest BPLO Review Remarks", content: latestRemarks.remarks }]
+                  : undefined
+              }
+            />
+            <Link href="/bplo/applications" className={actionButtonStyles("secondary", "sm")}>
+              Back to Queue
+            </Link>
+          </div>
         }
       />
 
@@ -374,6 +434,7 @@ export default async function BploApplicationDetailPage({ params }: PageProps) {
               <p><strong>Male Employees:</strong> {readText(formData, ["maleEmployees"])}</p>
               <p><strong>Female Employees:</strong> {readText(formData, ["femaleEmployees"])}</p>
               <p><strong>Employees within Municipality:</strong> {readText(formData, ["employeesWithinMunicipality"])}</p>
+              <p><strong>Residents Not Residing in E.B. Magalona:</strong> {readText(formData, ["employeesOutsideMunicipality"])}</p>
               <p><strong>Delivery Vehicles:</strong> {readText(formData, ["deliveryVehicles"])}</p>
             </div>
           </SectionCard>

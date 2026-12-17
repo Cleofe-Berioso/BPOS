@@ -51,9 +51,44 @@ export function NoPermitNoticeTemplate({ notice }: NoPermitNoticeTemplateProps) 
           <NoticeField label="Date and Time Recorded" value={notice.recordedAtLabel} />
           <NoticeField label="Inspecting Office" value={notice.inspectingOfficeLabel} />
           <NoticeField label="Inspecting Personnel" value={notice.inspectingPersonnelLabel} />
+          {notice.inspectorIdLabel || notice.inspectorEmailLabel ? (
+            <NoticeField
+              label="Inspector Profile & Traceability ID"
+              value={`${notice.inspectorIdLabel ?? "N/A"}${notice.inspectorEmailLabel ? ` · ${notice.inspectorEmailLabel}` : ""}`}
+            />
+          ) : null}
           <NoticeField label="Findings" value={notice.findings} />
           <NoticeField label="Required Action" value={notice.requiredAction} />
           <NoticeField label="Reference / Ticket Number" value={notice.ticketNumber} />
+        </div>
+
+        <div className="mt-8 grid gap-6 pt-4 sm:grid-cols-2">
+          <div className="pt-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+              Issued &amp; Recorded By:
+            </p>
+            <div className="mt-8 border-b border-black pb-1 text-center">
+              <p className="text-sm font-bold uppercase text-black">
+                {notice.inspectingPersonnelLabel || "\u00A0"}
+              </p>
+            </div>
+            <p className="mt-1 text-center text-xs font-medium text-slate-600">
+              Joint Inspection Team Inspector
+            </p>
+          </div>
+          <div className="pt-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+              Acknowledged / Witnessed By:
+            </p>
+            <div className="mt-8 border-b border-black pb-1 text-center">
+              <p className="text-sm font-bold uppercase text-black">
+                {notice.witness || "\u00A0"}
+              </p>
+            </div>
+            <p className="mt-1 text-center text-xs font-medium text-slate-600">
+              Establishment Representative / Witness
+            </p>
+          </div>
         </div>
 
         <footer className="mt-6 border-t border-slate-300 pt-4 text-xs text-slate-600">

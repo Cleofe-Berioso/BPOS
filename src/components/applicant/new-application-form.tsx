@@ -9,6 +9,7 @@ import {
   validateBusinessIdentityFormats,
   validateTaxDeclarationNumberFormat,
   validatePropertyIdentificationNumberFormat,
+  autoFormatPropertyIdentificationNumber,
   TAX_DECLARATION_NUMBER_FORMAT_ERROR,
   PROPERTY_IDENTIFICATION_NUMBER_FORMAT_ERROR,
   BUSINESS_ACTIVITY_OPTIONS,
@@ -114,27 +115,6 @@ const steps = [
   },
 ];
 
-const operationFields: Array<{
-  label: string;
-  key: keyof BusinessInfo;
-  helperText?: string;
-  numericKind?: "integer" | "decimal";
-}> = [
-  { label: "Business Area", key: "businessArea", helperText: "Use the declared operating area.", numericKind: "decimal" },
-  { label: "Total Floor Area", key: "totalFloorArea", numericKind: "decimal" },
-  { label: "Total Employees", key: "totalEmployees", numericKind: "integer" },
-  { label: "Male Employees", key: "maleEmployees", numericKind: "integer" },
-  { label: "Female Employees", key: "femaleEmployees", numericKind: "integer" },
-  {
-    label: "Employees Residing within Municipality",
-    key: "employeesWithinMunicipality",
-    numericKind: "integer",
-  },
-  { label: "Van / Truck", key: "deliveryVanTruck", helperText: "Number of vans or trucks, if applicable.", numericKind: "integer" },
-  { label: "Motorcycle", key: "deliveryMotorcycle", helperText: "Number of motorcycles, if applicable.", numericKind: "integer" },
-  { label: "Asset Size", key: "assetSize", helperText: "Use the declared amount in pesos.", numericKind: "decimal" },
-];
-
 // taxIncentives restored on Business Operation step (field preserved in DB / type for existing records)
 
 const FIELD_LABELS: Partial<Record<keyof BusinessInfo, string>> = {
@@ -181,6 +161,7 @@ const FIELD_LABELS: Partial<Record<keyof BusinessInfo, string>> = {
   maleEmployees: "Male Employees",
   femaleEmployees: "Female Employees",
   employeesWithinMunicipality: "Employees Residing within Municipality",
+  employeesOutsideMunicipality: "Residents Not Residing in E.B. Magalona",
   deliveryVanTruck: "Van / Truck",
   deliveryMotorcycle: "Motorcycle",
   deliveryVehicles: "Delivery Vehicles",
@@ -360,6 +341,11 @@ const FIELD_NAVIGATION_MAP: Record<NewApplicationFieldKey, FieldNavigationConfig
     step: 1,
     label: "Employees Residing within Municipality",
     selector: '[data-field-key="employeesWithinMunicipality"]',
+  },
+  employeesOutsideMunicipality: {
+    step: 1,
+    label: "Residents Not Residing in E.B. Magalona",
+    selector: '[data-field-key="employeesOutsideMunicipality"]',
   },
   deliveryVanTruck: { step: 1, label: "Van / Truck", selector: '[data-field-key="deliveryVanTruck"]' },
   deliveryMotorcycle: { step: 1, label: "Motorcycle", selector: '[data-field-key="deliveryMotorcycle"]' },
@@ -592,6 +578,7 @@ function FieldCard({
   numericKind,
   placeholder,
   required = true,
+  maxLength,
 }: {
   label: string;
   value: string;
@@ -604,6 +591,7 @@ function FieldCard({
   numericKind?: "integer" | "decimal";
   placeholder?: string;
   required?: boolean;
+  maxLength?: number;
 }) {
   return (
     <FormField label={label} required={required} hint={helperText} error={error}>
@@ -613,6 +601,7 @@ function FieldCard({
         placeholder={placeholder}
         className={applicantFormControlClass}
         value={value}
+        maxLength={maxLength}
         disabled={disabled}
         inputMode={numericKind === "integer" ? "numeric" : numericKind === "decimal" ? "decimal" : undefined}
         onBlur={onBlur}
@@ -666,6 +655,7 @@ const READ_ONLY_LOCKED_FIELDS: Array<keyof BusinessInfo> = [
   "maleEmployees",
   "femaleEmployees",
   "employeesWithinMunicipality",
+  "employeesOutsideMunicipality",
   "deliveryVanTruck",
   "deliveryMotorcycle",
   "businessActivity",
@@ -1830,217 +1820,398 @@ export function NewApplicationForm() {
             title="Operations and Staffing"
             description="Provide the operating profile used later for assessment review."
           >
-            <div className="grid gap-4 md:grid-cols-2">
-              {operationFields.map((field) => (
-                <FieldCard
-                  key={field.key}
-                  label={field.label}
-                  value={info[field.key] as string}
-                  fieldKey={field.key}
-                  helperText={field.helperText}
-                  numericKind={field.numericKind}
-                  error={fieldErrors[field.key]}
-                  disabled={isReadOnly}
-                  onBlur={() => validateFieldOnBlur(field.key)}
-                  onChange={(value) =>
-                    setInfo((current) => normalizeBusinessInfo({ ...current, [field.key]: value }))
-                  }
-                />
-              ))}
-
-              <FieldCard
-                label="Capital Investment"
-                value={info.capitalInvestment ?? ""}
-                fieldKey="capitalInvestment"
-                helperText="Enter the declared capital investment amount in pesos."
-                numericKind="decimal"
-                error={fieldErrors.capitalInvestment}
-                disabled={isReadOnly}
-                onBlur={() => validateFieldOnBlur("capitalInvestment")}
-                onChange={(value) =>
-                  setInfo((current) =>
-                    normalizeBusinessInfo({ ...current, capitalInvestment: value })
-                  )
-                }
-              />
-
-              <FormField
-                label="Business Activity"
-                hint="Please select one"
-                required
-                error={fieldErrors.businessActivity}
-              >
-                <select
-                  data-field-key="businessActivity"
-                  className={applicantFormControlClass}
-                  value={(() => {
-                    // If the value is "Others: <text>", show just "Others, please specify" in the dropdown
-                    if (info.businessActivity?.startsWith("Others:")) {
-                      return "Others, please specify";
-                    }
-                    return info.businessActivity;
-                  })()}
-                  disabled={isReadOnly}
-                  onBlur={() => validateFieldOnBlur("businessActivity")}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    // Set to empty string if "Others" selected so the text input shows
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, businessActivity: value === "Others, please specify" ? "" : value })
-                    );
-                  }}
-                >
-                  <option value="">Select business activity</option>
-                  {BUSINESS_ACTIVITY_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              {(() => {
-                // More reliable check: if one of the standard BUSINESS_ACTIVITY_OPTIONS is selected, don't show input
-                const isStandardOption = BUSINESS_ACTIVITY_OPTIONS.some(
-                  (opt) => opt !== "Others, please specify" && opt === info.businessActivity
-                );
-
-                return !isStandardOption && (info.businessActivity === "" || info.businessActivity?.startsWith("Others:")) ? (
+            <div className="space-y-6">
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Business Classification &amp; Activity</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Select the primary line of business, operating activity, and applicable classifications.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
                   <FormField
-                    label="Please specify business activity"
+                    label="Line of Business"
+                    required
+                    error={fieldErrors.lineOfBusiness}
+                  >
+                    <select
+                      data-field-key="lineOfBusiness"
+                      className={applicantFormControlClass}
+                      value={info.lineOfBusiness}
+                      disabled={isReadOnly}
+                      onChange={(event) => {
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, lineOfBusiness: event.target.value })
+                        );
+                        setFieldErrors((current) => {
+                          const next = { ...current };
+                          delete next.lineOfBusiness;
+                          return next;
+                        });
+                      }}
+                    >
+                      <option value="" disabled>Select line of business</option>
+                      {lineOfBusinessOptions.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                    {fieldErrors.lineOfBusiness ? (
+                      <p className="mt-1 text-xs font-medium text-[var(--danger)]">{fieldErrors.lineOfBusiness}</p>
+                    ) : null}
+                  </FormField>
+
+                  <FormField
+                    label="Business Activity"
+                    hint="Please select one"
                     required
                     error={fieldErrors.businessActivity}
                   >
-                    <input
+                    <select
                       data-field-key="businessActivity"
-                      type="text"
-                      aria-label="Please specify business activity"
                       className={applicantFormControlClass}
-                      placeholder="Enter your business activity"
                       value={(() => {
-                        // Extract the custom text from "Others: <text>" format
+                        // If the value is "Others: <text>", show just "Others, please specify" in the dropdown
                         if (info.businessActivity?.startsWith("Others:")) {
-                          return info.businessActivity.substring(7).trim();
+                          return "Others, please specify";
                         }
-                        return "";
+                        return info.businessActivity;
                       })()}
                       disabled={isReadOnly}
                       onBlur={() => validateFieldOnBlur("businessActivity")}
                       onChange={(event) => {
-                        const customText = event.target.value;
+                        const value = event.target.value;
+                        // Set to empty string if "Others" selected so the text input shows
                         setInfo((current) =>
-                          normalizeBusinessInfo({
-                            ...current,
-                            businessActivity: customText ? `Others: ${customText}` : "",
-                          })
+                          normalizeBusinessInfo({ ...current, businessActivity: value === "Others, please specify" ? "" : value })
                         );
                       }}
-                    />
+                    >
+                      <option value="">Select business activity</option>
+                      {BUSINESS_ACTIVITY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
                   </FormField>
-                ) : null;
-              })()}
 
-              <FormField
-                label="Line of Business"
-                required
-                error={fieldErrors.lineOfBusiness}
-              >
-                <select
-                  data-field-key="lineOfBusiness"
-                  className={applicantFormControlClass}
-                  value={info.lineOfBusiness}
-                  disabled={isReadOnly}
-                  onChange={(event) => {
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, lineOfBusiness: event.target.value })
+                  {(() => {
+                    // More reliable check: if one of the standard BUSINESS_ACTIVITY_OPTIONS is selected, don't show input
+                    const isStandardOption = BUSINESS_ACTIVITY_OPTIONS.some(
+                      (opt) => opt !== "Others, please specify" && opt === info.businessActivity
                     );
-                    setFieldErrors((current) => {
-                      const next = { ...current };
-                      delete next.lineOfBusiness;
-                      return next;
-                    });
-                  }}
-                >
-                  <option value="" disabled>Select line of business</option>
-                  {lineOfBusinessOptions.map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
-                {fieldErrors.lineOfBusiness ? (
-                  <p className="mt-1 text-xs font-medium text-[var(--danger)]">{fieldErrors.lineOfBusiness}</p>
-                ) : null}
-              </FormField>
-            </div>
 
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              <label className={applicantCheckboxCardClass}>
-                <input
-                  data-field-key="isMarket"
-                  type="checkbox"
-                  className="mt-1"
-                  checked={info.isMarket}
-                  disabled={isReadOnly}
-                  onChange={(event) =>
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, isMarket: event.target.checked })
-                    )
-                  }
-                />
-                <span>
-                  <span className="block font-semibold text-[var(--foreground)]">Market business</span>
-                  Mark this if the business operates inside a public market or market stall so Market Clearance becomes required.
-                </span>
-              </label>
+                    return !isStandardOption && (info.businessActivity === "" || info.businessActivity?.startsWith("Others:")) ? (
+                      <div className="md:col-span-2">
+                        <FormField
+                          label="Please specify business activity"
+                          required
+                          error={fieldErrors.businessActivity}
+                        >
+                          <input
+                            data-field-key="businessActivity"
+                            type="text"
+                            aria-label="Please specify business activity"
+                            className={applicantFormControlClass}
+                            placeholder="Enter your business activity"
+                            maxLength={100}
+                            value={(() => {
+                              // Extract the custom text from "Others: <text>" format
+                              if (info.businessActivity?.startsWith("Others:")) {
+                                return info.businessActivity.substring(7).trim();
+                              }
+                              return "";
+                            })()}
+                            disabled={isReadOnly}
+                            onBlur={() => validateFieldOnBlur("businessActivity")}
+                            onChange={(event) => {
+                              const customText = event.target.value;
+                              setInfo((current) =>
+                                normalizeBusinessInfo({
+                                  ...current,
+                                  businessActivity: customText ? `Others: ${customText}` : "",
+                                })
+                              );
+                            }}
+                          />
+                        </FormField>
+                      </div>
+                    ) : null;
+                  })()}
+                </div>
 
-              <label className={applicantCheckboxCardClass}>
-                <input
-                  data-field-key="isAgriculture"
-                  type="checkbox"
-                  className="mt-1"
-                  checked={info.isAgriculture}
-                  disabled={isReadOnly}
-                  onChange={(event) =>
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, isAgriculture: event.target.checked })
-                    )
-                  }
-                />
-                <span>
-                  <span className="block font-semibold text-[var(--foreground)]">Agriculture-related business</span>
-                  Mark this if the business requires Department of Agriculture clearance.
-                </span>
-              </label>
+</div>
 
-              <label className={`${applicantCheckboxCardClass} md:col-span-2`}>
-                <input
-                  data-field-key="isLiquorOrTobacco"
-                  type="checkbox"
-                  className="mt-1"
-                  checked={Boolean(info.isLiquorOrTobacco)}
-                  disabled={isReadOnly}
-                  onChange={(event) =>
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, isLiquorOrTobacco: event.target.checked })
-                    )
-                  }
-                />
-                <span>
-                  <span className="block font-semibold text-[var(--foreground)]">Liquor/Tobacco business</span>
-                  If selected, BPLO will automatically apply the required 25% surcharge during assessment.
-                </span>
-              </label>
+<div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+<div className="border-b border-[var(--border-color)] pb-2.5">
+<h4 className="text-sm font-semibold text-[var(--foreground)]">Regulatory Classifications</h4>
+<p className="mt-0.5 text-xs text-[var(--ink-muted)]">Special business classifications that affect assessment and required documents.</p>
+</div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className={applicantCheckboxCardClass}>
+                    <input
+                      data-field-key="isMarket"
+                      type="checkbox"
+                      className="mt-1"
+                      checked={info.isMarket}
+                      disabled={isReadOnly}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, isMarket: event.target.checked })
+                        )
+                      }
+                    />
+                    <span>
+                      <span className="block font-semibold text-[var(--foreground)]">Market business</span>
+                      Mark this if the business operates inside a public market or market stall so Market Clearance becomes required.
+                    </span>
+                  </label>
+
+                  <label className={applicantCheckboxCardClass}>
+                    <input
+                      data-field-key="isAgriculture"
+                      type="checkbox"
+                      className="mt-1"
+                      checked={info.isAgriculture}
+                      disabled={isReadOnly}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, isAgriculture: event.target.checked })
+                        )
+                      }
+                    />
+                    <span>
+                      <span className="block font-semibold text-[var(--foreground)]">Agriculture-related business</span>
+                      Mark this if the business requires Department of Agriculture clearance.
+                    </span>
+                  </label>
+
+                  <label className={`${applicantCheckboxCardClass} md:col-span-2`}>
+                    <input
+                      data-field-key="isLiquorOrTobacco"
+                      type="checkbox"
+                      className="mt-1"
+                      checked={Boolean(info.isLiquorOrTobacco)}
+                      disabled={isReadOnly}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, isLiquorOrTobacco: event.target.checked })
+                        )
+                      }
+                    />
+                    <span>
+                      <span className="block font-semibold text-[var(--foreground)]">Liquor/Tobacco business</span>
+                      If selected, BPLO will automatically apply the required 25% surcharge during assessment.
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Premises &amp; Floor Area</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Declared operating area and total floor area of the establishment.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FieldCard
+                    label="Business Area"
+                    value={info.businessArea}
+                    fieldKey="businessArea"
+                    helperText="Use the declared operating area (sqm)."
+                    numericKind="decimal"
+                    error={fieldErrors.businessArea}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("businessArea")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, businessArea: value }))
+                    }
+                  />
+
+                  <FieldCard
+                    label="Total Floor Area"
+                    value={info.totalFloorArea}
+                    fieldKey="totalFloorArea"
+                    helperText="Total building or establishment floor area (sqm)."
+                    numericKind="decimal"
+                    error={fieldErrors.totalFloorArea}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("totalFloorArea")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, totalFloorArea: value }))
+                    }
+                  />
+
+</div>
+</div>
+
+<div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+<div className="border-b border-[var(--border-color)] pb-2.5">
+<h4 className="text-sm font-semibold text-[var(--foreground)]">Financial Declaration</h4>
+<p className="mt-0.5 text-xs text-[var(--ink-muted)]">Declared financial figures of the business, in pesos.</p>
+</div>
+<div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FieldCard
+                    label="Capital Investment"
+                    value={info.capitalInvestment ?? ""}
+                    fieldKey="capitalInvestment"
+                    helperText="Enter the declared capital investment amount in pesos."
+                    numericKind="decimal"
+                    error={fieldErrors.capitalInvestment}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("capitalInvestment")}
+                    onChange={(value) =>
+                      setInfo((current) =>
+                        normalizeBusinessInfo({ ...current, capitalInvestment: value })
+                      )
+                    }
+                  />
+
+                  <FieldCard
+                    label="Asset Size"
+                    value={info.assetSize}
+                    fieldKey="assetSize"
+                    helperText="Use the declared amount in pesos."
+                    numericKind="decimal"
+                    error={fieldErrors.assetSize}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("assetSize")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, assetSize: value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Workforce Headcount</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Employee headcount by sex and residency within or outside E.B. Magalona.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FieldCard
+                    label="Total Employees"
+                    value={info.totalEmployees}
+                    fieldKey="totalEmployees"
+                    helperText="Total number of personnel employed."
+                    numericKind="integer"
+                    error={fieldErrors.totalEmployees}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("totalEmployees")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, totalEmployees: value }))
+                    }
+                  />
+
+                  <FieldCard
+                    label="Male Employees"
+                    value={info.maleEmployees}
+                    fieldKey="maleEmployees"
+                    helperText="Number of male employees."
+                    numericKind="integer"
+                    error={fieldErrors.maleEmployees}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("maleEmployees")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, maleEmployees: value }))
+                    }
+                  />
+
+                  <FieldCard
+                    label="Female Employees"
+                    value={info.femaleEmployees}
+                    fieldKey="femaleEmployees"
+                    helperText="Number of female employees."
+                    numericKind="integer"
+                    error={fieldErrors.femaleEmployees}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("femaleEmployees")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, femaleEmployees: value }))
+                    }
+                  />
+
+</div>
+</div>
+
+<div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+<div className="border-b border-[var(--border-color)] pb-2.5">
+<h4 className="text-sm font-semibold text-[var(--foreground)]">Employee Residency</h4>
+<p className="mt-0.5 text-xs text-[var(--ink-muted)]">Where employees reside: within or outside E.B. Magalona.</p>
+</div>
+<div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FieldCard
+                    label="Employees Residing within Municipality"
+                    value={info.employeesWithinMunicipality}
+                    fieldKey="employeesWithinMunicipality"
+                    helperText="Employees residing within E.B. Magalona."
+                    numericKind="integer"
+                    error={fieldErrors.employeesWithinMunicipality}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("employeesWithinMunicipality")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, employeesWithinMunicipality: value }))
+                    }
+                  />
+
+                  <FieldCard
+                    label="Residents Not Residing in E.B. Magalona"
+                    value={info.employeesOutsideMunicipality ?? ""}
+                    fieldKey="employeesOutsideMunicipality"
+                    helperText="Number of residents/employees who do not reside in E.B. Magalona."
+                    numericKind="integer"
+                    required={false}
+                    error={fieldErrors.employeesOutsideMunicipality}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("employeesOutsideMunicipality")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, employeesOutsideMunicipality: value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Delivery Vehicles</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Number of service or delivery vehicles used in business operations.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FieldCard
+                    label="Van / Truck"
+                    value={info.deliveryVanTruck ?? ""}
+                    fieldKey="deliveryVanTruck"
+                    helperText="Number of vans or trucks, if applicable."
+                    numericKind="integer"
+                    error={fieldErrors.deliveryVanTruck}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("deliveryVanTruck")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, deliveryVanTruck: value }))
+                    }
+                  />
+
+                  <FieldCard
+                    label="Motorcycle"
+                    value={info.deliveryMotorcycle ?? ""}
+                    fieldKey="deliveryMotorcycle"
+                    helperText="Number of motorcycles, if applicable."
+                    numericKind="integer"
+                    error={fieldErrors.deliveryMotorcycle}
+                    disabled={isReadOnly}
+                    onBlur={() => validateFieldOnBlur("deliveryMotorcycle")}
+                    onChange={(value) =>
+                      setInfo((current) => normalizeBusinessInfo({ ...current, deliveryMotorcycle: value }))
+                    }
+                  />
+                </div>
+              </div>
             </div>
           </SectionCard>
 
           <SectionCard
-            title="Property and Tax Basis"
+            title="Property and Tax Declaration"
             description="These details support the business location and property portion of the application."
           >
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-sm">
-                <span className="mb-1 block font-medium text-[var(--foreground)]">
-                  Property Ownership <span className="text-[var(--danger)]">*</span>
-                </span>
+            <div className="grid gap-4 md:grid-cols-2 items-start">
+              <FormField label="Property Ownership" required>
                 <select
                   data-field-key="propertyOwnership"
                   className={applicantFormControlClass}
@@ -2058,7 +2229,7 @@ export function NewApplicationForm() {
                   <option>Owned</option>
                   <option>Not Owned</option>
                 </select>
-              </label>
+              </FormField>
 
               <FieldCard
                 label="Tax Declaration Number"
@@ -2068,6 +2239,7 @@ export function NewApplicationForm() {
                 helperText="Example format: 2026-18045-00001"
                 error={fieldErrors.taxDeclarationNumber}
                 required={true}
+                maxLength={100}
                 disabled={isReadOnly}
                 onBlur={() => validateFieldOnBlur("taxDeclarationNumber")}
                 onChange={(value) =>
@@ -2083,10 +2255,11 @@ export function NewApplicationForm() {
                 helperText="Example format: 180-08-002-001-001"
                 error={fieldErrors.propertyIdentificationNumber}
                 required={true}
+                maxLength={50}
                 disabled={isReadOnly}
                 onBlur={() => validateFieldOnBlur("propertyIdentificationNumber")}
                 onChange={(value) =>
-                  setInfo((current) => ({ ...current, propertyIdentificationNumber: value }))
+                  setInfo((current) => ({ ...current, propertyIdentificationNumber: autoFormatPropertyIdentificationNumber(value) }))
                 }
               />
 
@@ -2097,6 +2270,14 @@ export function NewApplicationForm() {
                   : "If the property is not owned, provide the tax declaration number if available, and make sure the required lease or consent document is uploaded in the document step."}
               </div>
 
+</div>
+</SectionCard>
+
+<SectionCard
+title="Tax Incentives"
+description="Government-granted tax incentives held by the business, if any."
+>
+<div className="grid gap-4 md:grid-cols-2 items-start">
               <div className="md:col-span-2">
                 <FormField
                   label="Tax Incentives from Government Entity"
@@ -2156,6 +2337,7 @@ export function NewApplicationForm() {
                       fieldKey="taxIncentives"
                       helperText="Describe the tax incentive granted (e.g., program name, granting agency)."
                       error={fieldErrors.taxIncentives}
+                      maxLength={50}
                       disabled={isReadOnly}
                       onBlur={() => validateFieldOnBlur("taxIncentives")}
                       onChange={(value) =>
@@ -2375,6 +2557,16 @@ export function NewApplicationForm() {
                 label="Payment Receipt"
                 value={uploadedDocuments["Payment Receipt"]?.fileName || info.paymentReceiptFileName || "None uploaded"}
                 helper="Uploaded official payment receipt"
+              />
+              <ReviewStat
+                label="Employees Within E.B. Magalona"
+                value={info.employeesWithinMunicipality?.trim() || "0"}
+                helper="Employees residing within E.B. Magalona"
+              />
+              <ReviewStat
+                label="Residents Not Residing in E.B. Magalona"
+                value={info.employeesOutsideMunicipality?.trim() || "0"}
+                helper="Employees/residents residing outside E.B. Magalona"
               />
             </div>
 

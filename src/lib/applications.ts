@@ -67,6 +67,8 @@ import { resolveClosureEligibilityForBusiness } from "@/lib/closure-eligibility"
 import type {
   ApplicantApplicationRow,
   ApplicationDocumentInput,
+  ApplicationStatus,
+  ApplicationType,
   BusinessInfo,
   SaveApplicationInput,
   SubmitValidationErrorDetail,
@@ -126,7 +128,18 @@ type ApplicationWithDocs = {
     sizeBytes: number;
     uploadedAt: Date;
   }>;
-  businessRecord: { businessName: string } | null;
+  businessRecord: {
+    businessName: string;
+    permitExpirationDate?: Date | null;
+    businessStatus?: string | null;
+  } | null;
+  permitIssuance?: {
+    documentNumber?: string;
+    documentType?: string;
+    status?: string;
+    issuedAt?: Date | null;
+    releasedAt?: Date | null;
+  } | null;
 };
 
 interface SafeApplicantDocument {
@@ -498,12 +511,18 @@ async function assertEligibleBusinessRecord(
   }
 
   if (input.applicationType === "RENEWAL") {
-    const eligibility = await resolveRenewalEligibilityForBusiness(applicantId, input.businessRecordId);
+    const eligibility = await resolveRenewalEligibilityForBusiness(
+      applicantId,
+      input.businessRecordId,
+      input.applicationId
+    );
     if (!eligibility.eligible) {
       throw new ApplicantEligibilityError(
         eligibility.userFriendlyReason ??
           "Selected business record is not yet eligible for renewal or closure. Complete business verification first.",
-        eligibility.reasonCode === "BUSINESS_CLOSED" || eligibility.reasonCode === "EXISTING_RENEWAL_RULE_FAILED"
+        eligibility.reasonCode === "BUSINESS_CLOSED" ||
+        eligibility.reasonCode === "EXISTING_RENEWAL_RULE_FAILED" ||
+        eligibility.reasonCode === "PERMIT_NOT_YET_DUE_FOR_RENEWAL"
           ? 403
           : 409
       );
@@ -512,12 +531,19 @@ async function assertEligibleBusinessRecord(
   }
 
   if (input.applicationType === "CLOSURE") {
-    const eligibility = await resolveClosureEligibilityForBusiness(applicantId, input.businessRecordId);
+    const eligibility = await resolveClosureEligibilityForBusiness(
+      applicantId,
+      input.businessRecordId,
+      input.applicationId
+    );
     if (!eligibility.eligible) {
       throw new ApplicantEligibilityError(
         eligibility.userFriendlyReason ??
           "Selected business record is not yet eligible for closure. Complete business verification first.",
-        403
+        eligibility.reasonCode === "UNRESOLVED_RENEWAL_APPLICATION" ||
+        eligibility.reasonCode === "UNRESOLVED_CLOSURE_APPLICATION"
+          ? 409
+          : 403
       );
     }
     return;
@@ -576,7 +602,7 @@ async function assertEligibleBusinessRecord(
 }
 
 function toDateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(date);
 }
 
 function resolveBusinessName(formData: unknown, fallback: string | null): string {
@@ -588,6 +614,75 @@ function resolveBusinessName(formData: unknown, fallback: string | null): string
   return fromForm ?? fallback ?? "-";
 }
 
+export function resolveReleasedPermitRenewalState(input: {
+  status: PrismaApplicationStatus | DbApplicationStatus;
+  applicationType: "NEW" | "RENEWAL" | "CLOSURE";
+  createdAt: Date;
+  updatedAt?: Date | null;
+  permitIssuedAt?: Date | null;
+  permitReleasedAt?: Date | null;
+  businessPermitExpirationDate?: Date | null;
+  businessStatus?: string | null;
+  now?: Date;
+}): {
+  displayStatus: ApplicationStatus;
+  permitRenewalStatus: "FOR_RENEWAL" | "ACTIVE_VALID" | null;
+  permitIssuedAt: string | null;
+  renewalEligibleAt: string | null;
+  daysUntilRenewal: number | null;
+} {
+  const baseStatus = mapDbStatusToUi(input.status);
+  if (
+    input.status !== "RELEASED" ||
+    (input.applicationType !== "NEW" && input.applicationType !== "RENEWAL") ||
+    input.businessStatus === "CLOSED"
+  ) {
+    return {
+      displayStatus: baseStatus,
+      permitRenewalStatus: null,
+      permitIssuedAt: null,
+      renewalEligibleAt: null,
+      daysUntilRenewal: null,
+    };
+  }
+
+  const now = input.now ?? new Date();
+  const issuedDate =
+    input.permitReleasedAt ??
+    input.permitIssuedAt ??
+    input.updatedAt ??
+    input.createdAt;
+  const oneYearDate = new Date(issuedDate.getTime());
+  oneYearDate.setFullYear(oneYearDate.getFullYear() + 1);
+
+  let isForRenewal = false;
+  let renewalEligibleAt = oneYearDate;
+  if (
+    input.businessPermitExpirationDate &&
+    input.businessPermitExpirationDate.getTime() <= now.getTime()
+  ) {
+    isForRenewal = true;
+    renewalEligibleAt = input.businessPermitExpirationDate;
+  } else {
+    isForRenewal = now.getTime() >= oneYearDate.getTime();
+  }
+
+  const daysUntilRenewal = isForRenewal
+    ? 0
+    : Math.max(
+        1,
+        Math.ceil((renewalEligibleAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+      );
+
+  return {
+    displayStatus: isForRenewal ? "For Renewal" : "Released",
+    permitRenewalStatus: isForRenewal ? "FOR_RENEWAL" : "ACTIVE_VALID",
+    permitIssuedAt: issuedDate.toISOString(),
+    renewalEligibleAt: renewalEligibleAt.toISOString(),
+    daysUntilRenewal,
+  };
+}
+
 function mapApplicationToRow(app: ApplicationWithDocs): ApplicantApplicationRow {
   const formData = app.formData as unknown as Partial<BusinessInfo>;
 
@@ -595,8 +690,27 @@ function mapApplicationToRow(app: ApplicationWithDocs): ApplicantApplicationRow 
     id: app.businessApplicationId ?? app.id ?? "",
     applicationNumber: app.applicationNumber,
     businessName: formData.businessName ?? app.businessRecord?.businessName ?? "-",
+    ...(() => {
+      const renewalState = resolveReleasedPermitRenewalState({
+        status: app.status,
+        applicationType: app.applicationType,
+        createdAt: app.createdAt,
+        updatedAt: app.updatedAt,
+        permitIssuedAt: app.permitIssuance?.issuedAt ?? null,
+        permitReleasedAt: app.permitIssuance?.releasedAt ?? null,
+        businessPermitExpirationDate: app.businessRecord?.permitExpirationDate ?? null,
+        businessStatus: app.businessRecord?.businessStatus ?? null,
+      });
+      return {
+        status: renewalState.displayStatus,
+        permitIssuedAt: renewalState.permitIssuedAt,
+        permitRenewalStatus: renewalState.permitRenewalStatus,
+        renewalEligibleAt: renewalState.renewalEligibleAt,
+        daysUntilRenewal: renewalState.daysUntilRenewal,
+      };
+    })(),
     applicationType: app.applicationType as ApplicantApplicationRow["applicationType"],
-    status: mapDbStatusToUi(app.status),
+
     dateSubmitted: app.submittedAt ? toDateOnly(app.submittedAt) : "-",
     updatedAt: app.updatedAt.toISOString(),
     canEdit: isEditableStatus(app.status),
@@ -624,21 +738,42 @@ function mapSavedApplicationToRow(input: {
   };
 }
 
-async function generateApplicationNumber(): Promise<string> {
-  const year = new Date().getFullYear();
-  const yearStart = new Date(`${year}-01-01T00:00:00.000Z`);
-  const yearEnd = new Date(`${year + 1}-01-01T00:00:00.000Z`);
+const APPLICATION_NUMBER_YEAR_SEQ_REGEX = /^EBPLS-(\d{4})-(\d+)$/;
 
-  const countThisYear = await prisma.businessApplication.count({
+export async function generateApplicationNumber(dbClient: any = prisma): Promise<string> {
+  const year = new Date().getFullYear();
+  const prefix = `EBPLS-${year}-`;
+
+  const existing = await dbClient.businessApplication.findMany({
     where: {
-      createdAt: {
-        gte: yearStart,
-        lt: yearEnd,
+      applicationNumber: {
+        startsWith: prefix,
       },
     },
+    select: { applicationNumber: true },
   });
 
-  return `EBPLS-${year}-${String(countThisYear + 1).padStart(4, "0")}`;
+  let maxSeq = 0;
+  for (const row of existing) {
+    const match = APPLICATION_NUMBER_YEAR_SEQ_REGEX.exec(row.applicationNumber ?? "");
+    if (match && parseInt(match[1], 10) === year) {
+      const seq = parseInt(match[2], 10);
+      if (seq > maxSeq) maxSeq = seq;
+    }
+  }
+
+  let nextSeq = Math.max(maxSeq + 1, existing.length + 1);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = `EBPLS-${year}-${String(nextSeq).padStart(4, "0")}`;
+    const dup = await dbClient.businessApplication.findFirst({
+      where: { applicationNumber: candidate },
+      select: { businessApplicationId: true },
+    });
+    if (!dup) return candidate;
+    nextSeq++;
+  }
+
+  throw new Error("Unable to generate unique application number");
 }
 
 function sanitizeDocuments(documents: SaveApplicationInput["documents"]) {
@@ -754,6 +889,10 @@ function buildBusinessInfoFromRecord(record: any): BusinessInfo {
     maleEmployees: optionalIntFromDb(record.maleEmployees),
     femaleEmployees: optionalIntFromDb(record.femaleEmployees),
     employeesWithinMunicipality: optionalIntFromDb(record.employeesWithinMunicipality),
+    employeesOutsideMunicipality:
+      typeof latestAppFormData.employeesOutsideMunicipality === "string"
+        ? latestAppFormData.employeesOutsideMunicipality.trim()
+        : "",
     deliveryVehicles: optionalIntFromDb(record.deliveryVehicles),
     propertyOwnership: (record.propertyOwnership as BusinessInfo["propertyOwnership"]) ?? "Owned",
     taxDeclarationNumber: record.taxDeclarationNumber ?? "",
@@ -1119,6 +1258,15 @@ const getCachedApplicantApplications = cache(
       include: {
         documents: true,
         businessRecord: true,
+        permitIssuance: {
+          select: {
+            documentNumber: true,
+            documentType: true,
+            status: true,
+            issuedAt: true,
+            releasedAt: true,
+          },
+        },
       },
       orderBy: {
         createdAt: "desc",
@@ -1135,9 +1283,38 @@ export async function listApplicantApplications(applicantId: string): Promise<Ap
 
 export async function listApplicantApplicationsPaginated(
   applicantId: string,
-  pagination?: { page?: number | string; pageSize?: number | string }
+  pagination?: { page?: number | string; pageSize?: number | string; search?: string }
 ): Promise<PaginatedResult<ApplicantApplicationRow>> {
   const { page, pageSize, skip, take } = resolvePagination(pagination);
+  const query = pagination?.search?.trim().toLowerCase() ?? "";
+  if (query) {
+    const allApplications = await prisma.businessApplication.findMany({
+      where: { applicantId },
+      include: {
+        documents: true,
+        businessRecord: true,
+        permitIssuance: {
+          select: {
+            documentNumber: true,
+            documentType: true,
+            status: true,
+            issuedAt: true,
+            releasedAt: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    const mapped = (allApplications as ApplicationWithDocs[]).map(mapApplicationToRow);
+    const filtered = mapped.filter(
+      (row) =>
+        row.applicationNumber.toLowerCase().includes(query) ||
+        row.businessName.toLowerCase().includes(query) ||
+        row.applicationType.toLowerCase().includes(query) ||
+        row.status.toLowerCase().includes(query)
+    );
+    return buildPaginatedResult(filtered.slice(skip, skip + take), filtered.length, page, pageSize);
+  }
 
   const [applications, totalCount] = await Promise.all([
     prisma.businessApplication.findMany({
@@ -1145,6 +1322,15 @@ export async function listApplicantApplicationsPaginated(
       include: {
         documents: true,
         businessRecord: true,
+        permitIssuance: {
+          select: {
+            documentNumber: true,
+            documentType: true,
+            status: true,
+            issuedAt: true,
+            releasedAt: true,
+          },
+        },
       },
       orderBy: {
         createdAt: "desc",
@@ -1164,6 +1350,11 @@ export async function listApplicantApplicationsPaginated(
 }
 
 export async function getApplicantLatestApplication(applicantId: string): Promise<ApplicantApplicationRow | null> {
+  const rows = await getCachedApplicantApplications(applicantId);
+  return rows[0] ?? null;
+}
+
+async function _legacyGetApplicantLatestApplication(applicantId: string): Promise<ApplicantApplicationRow | null> {
   const application = await prisma.businessApplication.findFirst({
     where: { applicantId },
     include: {
@@ -1230,7 +1421,26 @@ export async function getApplicantApplicationDetail(applicantId: string, applica
     businessRecordId: app.businessRecordId,
     closureType: app.closureType ?? null,
     closureTypeOtherReason: app.closureTypeOtherReason ?? null,
-    status: mapDbStatusToUi(app.status),
+    ...(() => {
+      const renewalState = resolveReleasedPermitRenewalState({
+        status: app.status,
+        applicationType: app.applicationType,
+        createdAt: app.createdAt,
+        updatedAt: app.updatedAt,
+        permitIssuedAt: app.permitIssuance?.issuedAt ?? null,
+        permitReleasedAt: app.permitIssuance?.releasedAt ?? null,
+        businessPermitExpirationDate: app.businessRecord?.permitExpirationDate ?? null,
+        businessStatus: app.businessRecord?.businessStatus ?? null,
+      });
+      return {
+        status: renewalState.displayStatus,
+        permitIssuedAt: renewalState.permitIssuedAt,
+        permitRenewalStatus: renewalState.permitRenewalStatus,
+        renewalEligibleAt: renewalState.renewalEligibleAt,
+        daysUntilRenewal: renewalState.daysUntilRenewal,
+      };
+    })(),
+
     canEdit: isEditableStatus(app.status),
     submittedAt: app.submittedAt ? app.submittedAt.toISOString() : null,
     createdAt: app.createdAt.toISOString(),
@@ -1407,7 +1617,7 @@ export async function saveApplicantApplication(
 
   const closureEligibility =
     input.applicationType === "CLOSURE" && input.businessRecordId
-      ? await resolveClosureEligibilityForBusiness(applicantId, input.businessRecordId)
+      ? await resolveClosureEligibilityForBusiness(applicantId, input.businessRecordId, input.applicationId)
       : null;
 
   if (input.applicationType === "RENEWAL") {
@@ -1680,29 +1890,46 @@ export async function saveApplicantApplication(
       });
     }
 
-    const applicationNumber = await generateApplicationNumber();
-
-    // Create the application row first so storage uploads have a stable applicationId,
-    // then upload outside any interactive transaction, then write document rows.
-    const created = await prisma.businessApplication.create({
-      data: {
-        applicationNumber,
-        applicantId,
-        businessRecordId: input.businessRecordId ?? null,
-        applicationType: input.applicationType,
-        closureType:
-          input.applicationType === "CLOSURE" ? normalizeClosureType(input.closureType) : null,
-        closureTypeOtherReason:
-          input.applicationType === "CLOSURE"
-            ? normalizeClosureType(input.closureType) === "OTHERS"
-              ? input.closureTypeOtherReason?.trim() || null
-              : null
-            : null,
-        status: nextStatus,
-        formData: normalizedFormData as object,
-        submittedAt: input.mode === "SUBMIT" ? new Date() : null,
-      },
-    });
+    let created: any = null;
+    let applicationNumber = "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      applicationNumber = await generateApplicationNumber(prisma);
+      try {
+        created = await prisma.businessApplication.create({
+          data: {
+            applicationNumber,
+            applicantId,
+            businessRecordId: input.businessRecordId ?? null,
+            applicationType: input.applicationType,
+            closureType:
+              input.applicationType === "CLOSURE" ? normalizeClosureType(input.closureType) : null,
+            closureTypeOtherReason:
+              input.applicationType === "CLOSURE"
+                ? normalizeClosureType(input.closureType) === "OTHERS"
+                  ? input.closureTypeOtherReason?.trim() || null
+                  : null
+                : null,
+            status: nextStatus,
+            formData: normalizedFormData as object,
+            submittedAt: input.mode === "SUBMIT" ? new Date() : null,
+          },
+        });
+        break;
+      } catch (err: any) {
+        const isUniqueConstraint =
+          err?.code === "P2002" &&
+          (Array.isArray(err?.meta?.target)
+            ? err.meta.target.includes("applicationNumber")
+            : String(err?.meta?.target ?? "").includes("applicationNumber"));
+        if (isUniqueConstraint && attempt < 4) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!created) {
+      throw new Error("Failed to create application with a unique application number");
+    }
     createdApplicationId = created.businessApplicationId;
     const newDocumentsByName =
       input.mode === "SUBMIT" || normalizedSubmitFiles.length > 0
@@ -2103,14 +2330,13 @@ const getCachedApplicantNotifications = cache(async (applicantId: string) => {
 
 export async function listApplicantNotifications(
   applicantId: string,
-  pagination?: { page?: number | string; pageSize?: number | string }
+  pagination?: { page?: number | string; pageSize?: number | string; search?: string }
 ) {
   if (!pagination) {
     return getCachedApplicantNotifications(applicantId);
   }
 
   const { page, pageSize, skip, take } = resolvePagination(pagination);
-
   const where = {
     application: { applicantId },
   };
@@ -2210,7 +2436,18 @@ function mapApplicationToTopSummary(application: {
   applicationType: string;
   status: PrismaApplicationStatus;
   formData: unknown;
-  businessRecord: { businessName: string } | null;
+  businessRecord: {
+    businessName: string;
+    permitExpirationDate?: Date | null;
+    businessStatus?: string | null;
+  } | null;
+  permitIssuance?: {
+    documentNumber?: string;
+    documentType?: string;
+    status?: string;
+    issuedAt?: Date | null;
+    releasedAt?: Date | null;
+  } | null;
   feeAssessment: {
     feeAssessmentId?: string;
     assessmentNumber: string;
@@ -2344,7 +2581,6 @@ export async function getApplicantTopSummary(
   if (totalCount === 0) return null;
 
   const { page, pageSize, skip, take } = resolvePagination(pagination);
-
   const [paginatedApplications, allApplications] = await Promise.all([
     prisma.businessApplication.findMany({
       where,

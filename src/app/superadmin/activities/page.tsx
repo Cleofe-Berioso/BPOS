@@ -13,6 +13,10 @@ import { ResponsiveDataTable } from "@/components/ui/responsive-data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import {
+  ReportRecordViewTrigger,
+  type ReportRecordViewPayload,
+} from "@/components/print/reports/report-record-view-modal";
+import {
   getSuperAdminActivityFilterOptions,
   listSuperAdminActivities,
   type SuperAdminActivityRow,
@@ -112,6 +116,48 @@ function renderRecordReference(row: SuperAdminActivityRow) {
       {showApplicationNumber ? <p className="ui-caption">App No.: {showApplicationNumber}</p> : null}
     </div>
   );
+}
+
+function buildAuditViewPayload(row: SuperAdminActivityRow): ReportRecordViewPayload {
+  const when = new Date(row.dateTime).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
+  const reference = row.applicationNumber ?? row.recordReference ?? "-";
+  return {
+    title: `${row.action} — ${row.module}`,
+    subtitle: `Audit Trail • ${when}`,
+    badge: row.afterStatus ?? row.module,
+    summary: {
+      headline: `${row.actorName} performed "${row.action}"`,
+      narrative: `${row.actorName} (${actorRoleLabel(row.actorRole)}) recorded "${row.action}" in the ${row.module} module on ${when}${row.beforeStatus || row.afterStatus ? `, moving the record from ${row.beforeStatus ?? "-"} to ${row.afterStatus ?? "-"}` : ""}.`,
+      kpis: [
+        { label: "Action", value: row.action },
+        { label: "Module", value: row.module },
+        { label: "Before", value: row.beforeStatus ?? "-" },
+        { label: "After", value: row.afterStatus ?? "-" },
+      ],
+    },
+    generalInfo: [
+      { label: "Date / Time", value: when },
+      { label: "Actor Name", value: row.actorName },
+      { label: "Actor Role", value: actorRoleLabel(row.actorRole) },
+      { label: "Module", value: row.module },
+      { label: "Entity Type", value: row.entityType },
+      { label: "Affected Record / App No.", value: reference, mono: true },
+    ],
+    details: {
+      fields: [
+        { label: "Audit Log ID", value: row.id, mono: true },
+        { label: "Action", value: row.action },
+        { label: "Before Status", value: row.beforeStatus },
+        { label: "After Status", value: row.afterStatus },
+        { label: "Record Reference", value: row.recordReference, mono: true },
+        { label: "Description", value: row.description, fullWidth: true },
+      ],
+    },
+    actionHref: row.applicationNumber
+      ? `/superadmin/applications?search=${encodeURIComponent(row.applicationNumber)}`
+      : undefined,
+    actionLabel: row.applicationNumber ? "Open in Applications Registry →" : undefined,
+  };
 }
 
 function PaginationControls({
@@ -308,13 +354,14 @@ export default async function SuperAdminActivitiesPage({ searchParams }: PagePro
                 <th className="px-4 py-3 font-semibold">Before Status</th>
                 <th className="px-4 py-3 font-semibold">After Status</th>
                 <th className="px-4 py-3 font-semibold">Description</th>
+                <th className="px-4 py-3 font-semibold">Action</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-3 text-[var(--ink-muted)]">
-                    {new Date(row.dateTime).toLocaleString("en-PH")}
+                    {new Date(row.dateTime).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}
                   </td>
                   <td className="px-4 py-3 font-medium text-[var(--foreground)]">{row.actorName}</td>
                   <td className="px-4 py-3">{renderActorRole(row.actorRole)}</td>
@@ -325,6 +372,9 @@ export default async function SuperAdminActivitiesPage({ searchParams }: PagePro
                   <td className="px-4 py-3">{auditValuePill(row.beforeStatus)}</td>
                   <td className="px-4 py-3">{auditValuePill(row.afterStatus)}</td>
                   <td className="max-w-sm px-4 py-3 text-[var(--ink-muted)]">{row.description ?? "-"}</td>
+                  <td className="px-4 py-3">
+                    <ReportRecordViewTrigger size="xs" payload={buildAuditViewPayload(row)} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -338,7 +388,7 @@ export default async function SuperAdminActivitiesPage({ searchParams }: PagePro
           <div className="space-y-3 p-4">
             {rows.map((row) => (
               <article key={row.id} className={superadminMobileRecordCardClass}>
-                <p className="ui-caption">{new Date(row.dateTime).toLocaleString("en-PH")}</p>
+                <p className="ui-caption">{new Date(row.dateTime).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {renderActorRole(row.actorRole)}
                   <span className="text-sm font-semibold text-[var(--foreground)]">{row.actorName}</span>
@@ -370,6 +420,9 @@ export default async function SuperAdminActivitiesPage({ searchParams }: PagePro
                   <p>
                     <span className="font-semibold text-[var(--foreground)]">Description:</span> {row.description ?? "-"}
                   </p>
+                  <div>
+                    <ReportRecordViewTrigger size="xs" payload={buildAuditViewPayload(row)} />
+                  </div>
                 </div>
               </article>
             ))}

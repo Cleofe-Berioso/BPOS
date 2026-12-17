@@ -79,7 +79,10 @@ export function BploApplicationReviewSection({
         approvalBlockMessage={approvalBlockMessage}
       />
 
-      <SectionCard title="Documents" description="Requirements attached by the applicant for BPLO review.">
+      <SectionCard
+        title="Documents"
+        description="Requirements attached by the applicant for BPLO review. Open any requirement tab to inspect and automatically validate pending documents."
+      >
         <BploDocumentPreviewList
           applicationId={applicationId}
           documents={documents}

@@ -12,6 +12,7 @@ interface DocumentPreviewButtonProps {
   className?: string;
   size?: ButtonSize;
   disabled?: boolean;
+  onPreview?: () => void;
 }
 
 export function DocumentPreviewButton({
@@ -20,12 +21,17 @@ export function DocumentPreviewButton({
   className,
   size = "sm",
   disabled = false,
+  onPreview,
 }: DocumentPreviewButtonProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleClick() {
     if (busy || disabled || !url) return;
+    if (onPreview) {
+      onPreview();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

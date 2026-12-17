@@ -249,7 +249,7 @@ export function LoginForm({
                       onChange={(event) => updateOtpDigit(index, event.target.value)}
                       onKeyDown={(event) => handleOtpKeyDown(index, event)}
                       aria-label={`OTP digit ${index + 1}`}
-                      className="login-field h-12 w-10 text-center text-lg font-semibold tracking-widest sm:w-11"
+                      className="login-field h-12 w-10 px-0 text-center text-lg font-semibold tracking-widest sm:w-11"
                     />
                   ))}
                 </div>
@@ -333,7 +333,7 @@ export function LoginForm({
                       autoComplete="email"
                       defaultValue={initialEmail}
                       required
-                      className="login-field block w-full py-2.5 pl-10 pr-4"
+                      className="login-field block w-full py-2.5 pl-10 pr-3.5"
                       placeholder="Enter your email"
                     />
                   </div>

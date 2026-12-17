@@ -10,6 +10,7 @@ import {
   validateBusinessIdentityFormats,
   validateTaxDeclarationNumberFormat,
   validatePropertyIdentificationNumberFormat,
+  autoFormatPropertyIdentificationNumber,
   TAX_DECLARATION_NUMBER_FORMAT_ERROR,
   PROPERTY_IDENTIFICATION_NUMBER_FORMAT_ERROR,
   BUSINESS_ACTIVITY_OPTIONS,
@@ -118,23 +119,6 @@ const steps = [
 ];
 
 const defaultLockedFields: Array<keyof BusinessInfo> = RENEWAL_LOCKED_FIELDS;
-
-const RENEWAL_OPERATION_FIELDS: Array<{
-  label: string;
-  key: keyof BusinessInfo;
-  helperText?: string;
-  numericKind?: "integer" | "decimal";
-}> = [
-  { label: "Business Area", key: "businessArea", helperText: "Use the declared operating area.", numericKind: "decimal" },
-  { label: "Total Floor Area", key: "totalFloorArea", numericKind: "decimal" },
-  { label: "Total Employees", key: "totalEmployees", numericKind: "integer" },
-  { label: "Male Employees", key: "maleEmployees", numericKind: "integer" },
-  { label: "Female Employees", key: "femaleEmployees", numericKind: "integer" },
-  { label: "Employees Residing within Municipality", key: "employeesWithinMunicipality", numericKind: "integer" },
-  { label: "Van / Truck", key: "deliveryVanTruck", helperText: "Number of vans or trucks, if applicable.", numericKind: "integer" },
-  { label: "Motorcycle", key: "deliveryMotorcycle", helperText: "Number of motorcycles, if applicable.", numericKind: "integer" },
-  { label: "Asset Size", key: "assetSize", helperText: "Use the declared amount in pesos.", numericKind: "decimal" },
-];
 
 const BUSINESS_ACTIVITY_OTHER_OPTION = "Others, please specify";
 
@@ -478,6 +462,11 @@ type RenewalBlockedRecord = {
   registrationNumber: string;
   businessName: string;
   closedAt: string | null;
+  permitExpirationDate?: string | null;
+  lastPermitIssuedAt?: string | null;
+  renewalEligibleAt?: string | null;
+  daysUntilRenewal?: number | null;
+  permitRenewalStatus?: string | null;
   renewalEligibility: {
     eligible: boolean;
     reasonCode: string | null;
@@ -485,6 +474,10 @@ type RenewalBlockedRecord = {
     blockingInspectionId: string | null;
     complianceCaseStatus: string | null;
     nonComplianceType: string | null;
+    permitRenewalStatus?: string | null;
+    lastPermitIssuedAt?: string | null;
+    renewalEligibleAt?: string | null;
+    daysUntilRenewal?: number | null;
   };
 };
 
@@ -511,7 +504,17 @@ export function RenewalApplicationForm() {
   const [draftLoading, setDraftLoading] = useState(Boolean(editId));
   const [selectedBusinessId, setSelectedBusinessId] = useState("");
   const [records, setRecords] = useState<
-    Array<{ id: string; registrationNumber: string; businessName: string; businessInfo: BusinessInfo }>
+    Array<{
+      id: string;
+      registrationNumber: string;
+      businessName: string;
+      businessInfo: BusinessInfo;
+      permitExpirationDate?: string | null;
+      lastPermitIssuedAt?: string | null;
+      renewalEligibleAt?: string | null;
+      daysUntilRenewal?: number | null;
+      permitRenewalStatus?: string | null;
+    }>
   >([]);
   const [blockedRecords, setBlockedRecords] = useState<RenewalBlockedRecord[]>([]);
   const [info, setInfo] = useState<BusinessInfo>(defaultBusinessInfo);
@@ -885,6 +888,14 @@ export function RenewalApplicationForm() {
     if (step === 0 && !selectedBusinessId) {
       setFieldErrors({ businessName: "Select an existing business record first." });
       setStatusMessage({ kind: "error", text: "Select an existing business record before proceeding." });
+      return;
+    }
+    const blockedSelected = blockedRecords.find((item) => item.id === selectedBusinessId);
+    if (step === 0 && blockedSelected) {
+      setStatusMessage({
+        kind: "error",
+        text: blockedSelected.renewalEligibility.userFriendlyReason || "Selected business record is not eligible for renewal.",
+      });
       return;
     }
 
@@ -1460,6 +1471,11 @@ export function RenewalApplicationForm() {
           description="Renewal starts from a registered business record. Core registration fields stay locked to preserve the existing record."
         >
           <div className="space-y-4">
+            <InfoBanner
+              title="1-Year Permit Renewal Policy"
+              description="Business permits automatically transition to For Renewal status one (1) full year after issuance. Permits issued less than a year ago remain active and cannot be renewed until their 1-year validity period has passed."
+              variant="info"
+            />
             {records.length === 0 ? (
               <EmptyState
                 title={unavailableCount > 0 ? "No eligible renewal records" : "No records available yet"}
@@ -1508,9 +1524,22 @@ export function RenewalApplicationForm() {
 
             {selectedRecord ? (
               <div className={applicantPanelClass}>
-                <p className="font-semibold text-[var(--foreground)]">{selectedRecord.businessName}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-[var(--foreground)]">{selectedRecord.businessName}</p>
+                  <span className="ui-badge border border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-200">
+                    Permit Status: For Renewal (1-Year Term Completed)
+                  </span>
+                </div>
                 <p className="mt-1">Registration: {selectedRecord.registrationNumber}</p>
                 <p className="mt-1">Email: {selectedRecord.businessInfo.email}</p>
+                {selectedRecord.lastPermitIssuedAt ? (
+                  <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                    Previous Permit Issued: {new Date(selectedRecord.lastPermitIssuedAt).toLocaleDateString("en-PH")}
+                    {selectedRecord.renewalEligibleAt
+                      ? ` • Eligible for Renewal Since: ${new Date(selectedRecord.renewalEligibleAt).toLocaleDateString("en-PH")}`
+                      : ""}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
@@ -1518,23 +1547,57 @@ export function RenewalApplicationForm() {
               <div className={applicantWarningPanelClass}>
                 <p className="text-sm font-semibold text-[var(--foreground)]">Unavailable for renewal</p>
                 <div className="mt-3 space-y-3">
-                  {blockedRecords.map((record) => (
-                    <div key={record.id} className={`${applicantHighlightPanelClass} text-sm text-[var(--ink-muted)]`}>
-                      <p className="font-semibold text-[var(--foreground)]">{record.businessName}</p>
-                      <p className="ui-caption">{record.registrationNumber}</p>
-                      <p className="mt-1 text-sm text-[var(--ink-muted)]">
-                        {record.renewalEligibility.userFriendlyReason ?? "Unavailable for renewal."}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                        <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                          {humanizeNonComplianceType(record.renewalEligibility.nonComplianceType)}
-                        </span>
-                        <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                          {humanizeCaseStatus(record.renewalEligibility.complianceCaseStatus)}
-                        </span>
+                  {blockedRecords.map((record) => {
+                    const isUnderOneYear = record.renewalEligibility.reasonCode === "PERMIT_NOT_YET_DUE_FOR_RENEWAL";
+                    const issuedAt = record.lastPermitIssuedAt ?? record.renewalEligibility.lastPermitIssuedAt;
+                    const eligibleAt =
+                      record.renewalEligibleAt ??
+                      record.renewalEligibility.renewalEligibleAt ??
+                      record.permitExpirationDate;
+                    const daysLeft = record.daysUntilRenewal ?? record.renewalEligibility.daysUntilRenewal;
+                    return (
+                      <div key={record.id} className={`${applicantHighlightPanelClass} text-sm text-[var(--ink-muted)]`}>
+                        <p className="font-semibold text-[var(--foreground)]">{record.businessName}</p>
+                        <p className="ui-caption">{record.registrationNumber}</p>
+                        <p className="mt-1 text-sm text-[var(--ink-muted)]">
+                          {record.renewalEligibility.userFriendlyReason ?? "Unavailable for renewal."}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                          {isUnderOneYear ? (
+                            <>
+                              <span className="ui-badge border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200">
+                                Permit Status: Active (Under 1 Year)
+                              </span>
+                              {issuedAt ? (
+                                <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
+                                  Issued: {new Date(issuedAt).toLocaleDateString("en-PH")}
+                                </span>
+                              ) : null}
+                              {eligibleAt ? (
+                                <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
+                                  Auto-Updates to For Renewal: {new Date(eligibleAt).toLocaleDateString("en-PH")}
+                                </span>
+                              ) : null}
+                              {typeof daysLeft === "number" && daysLeft > 0 ? (
+                                <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
+                                  {daysLeft} day(s) remaining
+                                </span>
+                              ) : null}
+                            </>
+                          ) : (
+                            <>
+                              <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
+                                {humanizeNonComplianceType(record.renewalEligibility.nonComplianceType)}
+                              </span>
+                              <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
+                                {humanizeCaseStatus(record.renewalEligibility.complianceCaseStatus)}
+                              </span>
+                            </>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
@@ -1672,208 +1735,435 @@ export function RenewalApplicationForm() {
             title="Business Operations"
             description="Update operation details for this renewal period before document upload and review."
           >
-            <div className="grid gap-4 md:grid-cols-2">
-              {RENEWAL_OPERATION_FIELDS.map((field) => (
-                <FormField key={field.key} label={field.label} hint={field.helperText}>
-                  <input
-                    aria-label={field.label}
-                    className={applicantFormControlClass}
-                    value={(info[field.key] as string | undefined) ?? ""}
-                    inputMode={field.numericKind === "integer" ? "numeric" : field.numericKind === "decimal" ? "decimal" : undefined}
-                    onBlur={() => validateFieldOnBlur(field.key)}
-                    onChange={(event) => {
-                      const raw = event.target.value;
-                      const next =
-                        field.numericKind === "integer"
-                          ? sanitizeIntegerInput(raw)
-                          : field.numericKind === "decimal"
-                            ? sanitizeDecimalInput(raw)
-                            : raw;
-                      setInfo((current) =>
-                        normalizeBusinessInfo({ ...current, [field.key]: next })
-                      );
-                    }}
-                  />
-                </FormField>
-              ))}
+            <div className="space-y-6">
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Business Classification &amp; Activity</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Confirm or update the line of business, operating activity, and business classifications.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FormField
+                    label="Line of Business"
+                    hint={
+                      hasLockedRecordLineOfBusiness
+                        ? "Line of Business is based on your existing business record."
+                        : "Please select the line of business for this business."
+                    }
+                    error={fieldErrors.lineOfBusiness}
+                  >
+                    <select
+                      className={applicantFormControlClass}
+                      value={info.lineOfBusiness}
+                      disabled={renewalLineOfBusinessLocked}
+                      onChange={(event) => {
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, lineOfBusiness: event.target.value })
+                        );
+                        setFieldErrors((current) => {
+                          const next = { ...current };
+                          delete next.lineOfBusiness;
+                          return next;
+                        });
+                      }}
+                    >
+                      <option value="" disabled>Select line of business</option>
+                      {lineOfBusinessOptions.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                    {fieldErrors.lineOfBusiness ? (
+                      <p className="mt-1 text-xs font-medium text-[var(--danger)]">{fieldErrors.lineOfBusiness}</p>
+                    ) : null}
+                  </FormField>
 
-              <FormField
-                label="Gross Profit / Gross Receipts"
-                hint="Enter the latest declared gross receipts or gross profit amount in pesos (0 or higher)."
-                error={fieldErrors.grossProfit}
-              >
-                <input
-                  aria-label="Gross Profit / Gross Receipts"
-                  className={applicantFormControlClass}
-                  value={info.grossProfit ?? ""}
-                  inputMode="decimal"
-                  onBlur={() => validateFieldOnBlur("grossProfit")}
-                  onChange={(event) =>
-                    setInfo((current) =>
-                      normalizeBusinessInfo({
-                        ...current,
-                        grossProfit: sanitizeDecimalInput(event.target.value),
-                      })
-                    )
-                  }
-                />
-              </FormField>
+                  <FormField
+                    label="Business Activity"
+                    hint="Please select one"
+                    required
+                    error={fieldErrors.businessActivity}
+                  >
+                    <select
+                      aria-label="Business Activity"
+                      className={applicantFormControlClass}
+                      value={selectedBusinessActivity.selected}
+                      onBlur={() => validateFieldOnBlur("businessActivity")}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            businessActivity:
+                              value === BUSINESS_ACTIVITY_OTHER_OPTION
+                                ? BUSINESS_ACTIVITY_OTHER_OPTION
+                                : value,
+                          })
+                        );
+                      }}
+                    >
+                      <option value="">Select business activity</option>
+                      {BUSINESS_ACTIVITY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
 
-              <FormField
-                label="Business Activity"
-                hint="Please select one"
-                required
-                error={fieldErrors.businessActivity}
-              >
-                <select
-                  aria-label="Business Activity"
-                  onBlur={() => validateFieldOnBlur("businessActivity")}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setInfo((current) =>
-                      normalizeBusinessInfo({
-                        ...current,
-                        businessActivity:
-                          value === BUSINESS_ACTIVITY_OTHER_OPTION
-                            ? BUSINESS_ACTIVITY_OTHER_OPTION
-                            : value,
-                      })
-                    );
-                  }}
-                >
-                  <option value="">Select business activity</option>
-                  {BUSINESS_ACTIVITY_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
+                  {selectedBusinessActivity.selected === BUSINESS_ACTIVITY_OTHER_OPTION ? (
+                    <div className="md:col-span-2">
+                      <FormField
+                        label="Other Business Activity / Specify Activity"
+                        required
+                        error={fieldErrors.businessActivity}
+                      >
+                        <input
+                          type="text"
+                          aria-label="Other Business Activity / Specify Activity"
+                          className={applicantFormControlClass}
+                          placeholder="Enter your business activity"
+                          maxLength={100}
+                          value={selectedBusinessActivity.otherText}
+                          onBlur={() => validateFieldOnBlur("businessActivity")}
+                          onChange={(event) => {
+                            const customText = event.target.value;
+                            setInfo((current) =>
+                              normalizeBusinessInfo({
+                                ...current,
+                                businessActivity: customText ? `Others: ${customText}` : BUSINESS_ACTIVITY_OTHER_OPTION,
+                              })
+                            );
+                          }}
+                        />
+                      </FormField>
+                    </div>
+                  ) : null}
+                </div>
 
-              {selectedBusinessActivity.selected === BUSINESS_ACTIVITY_OTHER_OPTION ? (
-                <FormField
-                  label="Other Business Activity / Specify Activity"
-                  required
-                  error={fieldErrors.businessActivity}
-                >
-                  <input
-                    type="text"
-                    aria-label="Other Business Activity / Specify Activity"
-                    className={applicantFormControlClass}
-                    placeholder="Enter your business activity"
-                    value={selectedBusinessActivity.otherText}
-                    onBlur={() => validateFieldOnBlur("businessActivity")}
-                    onChange={(event) => {
-                      const customText = event.target.value;
-                      setInfo((current) =>
-                        normalizeBusinessInfo({
-                          ...current,
-                          businessActivity: customText ? `Others: ${customText}` : BUSINESS_ACTIVITY_OTHER_OPTION,
-                        })
-                      );
-                    }}
-                  />
-                </FormField>
-              ) : null}
+</div>
 
-              <FormField
-                label="Line of Business"
-                hint={
-                  hasLockedRecordLineOfBusiness
-                    ? "Line of Business is based on your existing business record."
-                    : "Please select the line of business for this business."
-                }
-                error={fieldErrors.lineOfBusiness}
-              >
-                <select
-                  className={applicantFormControlClass}
-                  value={info.lineOfBusiness}
-                  disabled={renewalLineOfBusinessLocked}
-                  onChange={(event) => {
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, lineOfBusiness: event.target.value })
-                    );
-                    setFieldErrors((current) => {
-                      const next = { ...current };
-                      delete next.lineOfBusiness;
-                      return next;
-                    });
-                  }}
-                >
-                  <option value="" disabled>Select line of business</option>
-                  {lineOfBusinessOptions.map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
-                {fieldErrors.lineOfBusiness ? (
-                  <p className="mt-1 text-xs font-medium text-[var(--danger)]">{fieldErrors.lineOfBusiness}</p>
-                ) : null}
-              </FormField>
+<div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+<div className="border-b border-[var(--border-color)] pb-2.5">
+<h4 className="text-sm font-semibold text-[var(--foreground)]">Regulatory Classifications</h4>
+<p className="mt-0.5 text-xs text-[var(--ink-muted)]">Special business classifications that affect assessment and required documents.</p>
+</div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className={applicantCheckboxCardClass}>
+                    <input
+                      data-field-key="isMarket"
+                      type="checkbox"
+                      className="mt-1"
+                      checked={info.isMarket}
+                      disabled={isReadOnly}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, isMarket: event.target.checked })
+                        )
+                      }
+                    />
+                    <span>
+                      <span className="block font-semibold text-[var(--foreground)]">Market business</span>
+                      Keep this checked when the registered business still operates inside a public market or market stall.
+                    </span>
+                  </label>
 
-              <label className={applicantCheckboxCardClass}>
-                <input
-                  data-field-key="isMarket"
-                  type="checkbox"
-                  className="mt-1"
-                  checked={info.isMarket}
-                  disabled={isReadOnly}
-                  onChange={(event) =>
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, isMarket: event.target.checked })
-                    )
-                  }
-                />
-                <span>
-                  <span className="block font-semibold text-[var(--foreground)]">Market business</span>
-                  Keep this checked when the registered business still operates inside a public market or market stall.
-                </span>
-              </label>
+                  <label className={applicantCheckboxCardClass}>
+                    <input
+                      data-field-key="isAgriculture"
+                      type="checkbox"
+                      className="mt-1"
+                      checked={info.isAgriculture}
+                      disabled={isReadOnly}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, isAgriculture: event.target.checked })
+                        )
+                      }
+                    />
+                    <span>
+                      <span className="block font-semibold text-[var(--foreground)]">Agriculture-related business</span>
+                      Keep this checked when Department of Agriculture clearance is still required for this renewal.
+                    </span>
+                  </label>
 
-              <label className={applicantCheckboxCardClass}>
-                <input
-                  data-field-key="isAgriculture"
-                  type="checkbox"
-                  className="mt-1"
-                  checked={info.isAgriculture}
-                  disabled={isReadOnly}
-                  onChange={(event) =>
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, isAgriculture: event.target.checked })
-                    )
-                  }
-                />
-                <span>
-                  <span className="block font-semibold text-[var(--foreground)]">Agriculture-related business</span>
-                  Keep this checked when Department of Agriculture clearance is still required for this renewal.
-                </span>
-              </label>
+                  <label className={`${applicantCheckboxCardClass} md:col-span-2`}>
+                    <input
+                      data-field-key="isLiquorOrTobacco"
+                      type="checkbox"
+                      className="mt-1"
+                      checked={Boolean(info.isLiquorOrTobacco)}
+                      disabled={isReadOnly}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({ ...current, isLiquorOrTobacco: event.target.checked })
+                        )
+                      }
+                    />
+                    <span>
+                      <span className="block font-semibold text-[var(--foreground)]">Liquor/Tobacco business</span>
+                      If selected, BPLO will automatically apply the required 25% surcharge during assessment.
+                    </span>
+                  </label>
+                </div>
+              </div>
 
-              <label className={`${applicantCheckboxCardClass} md:col-span-2`}>
-                <input
-                  data-field-key="isLiquorOrTobacco"
-                  type="checkbox"
-                  className="mt-1"
-                  checked={Boolean(info.isLiquorOrTobacco)}
-                  disabled={isReadOnly}
-                  onChange={(event) =>
-                    setInfo((current) =>
-                      normalizeBusinessInfo({ ...current, isLiquorOrTobacco: event.target.checked })
-                    )
-                  }
-                />
-                <span>
-                  <span className="block font-semibold text-[var(--foreground)]">Liquor/Tobacco business</span>
-                  If selected, BPLO will automatically apply the required 25% surcharge during assessment.
-                </span>
-              </label>
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Premises &amp; Floor Area</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Declared operating area and total floor area of the establishment.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FormField label="Business Area" hint="Use the declared operating area.">
+                    <input
+                      aria-label="Business Area"
+                      className={applicantFormControlClass}
+                      value={info.businessArea ?? ""}
+                      inputMode="decimal"
+                      onBlur={() => validateFieldOnBlur("businessArea")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            businessArea: sanitizeDecimalInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+                  <FormField label="Total Floor Area" hint="Total building or establishment floor area.">
+                    <input
+                      aria-label="Total Floor Area"
+                      className={applicantFormControlClass}
+                      value={info.totalFloorArea ?? ""}
+                      inputMode="decimal"
+                      onBlur={() => validateFieldOnBlur("totalFloorArea")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            totalFloorArea: sanitizeDecimalInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+</div>
+</div>
+
+<div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+<div className="border-b border-[var(--border-color)] pb-2.5">
+<h4 className="text-sm font-semibold text-[var(--foreground)]">Financial Declaration</h4>
+<p className="mt-0.5 text-xs text-[var(--ink-muted)]">Declared financial figures of the business, in pesos.</p>
+</div>
+<div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FormField
+                    label="Gross Profit / Gross Receipts"
+                    hint="Enter the latest declared gross receipts or gross profit amount in pesos (0 or higher)."
+                    error={fieldErrors.grossProfit}
+                  >
+                    <input
+                      aria-label="Gross Profit / Gross Receipts"
+                      className={applicantFormControlClass}
+                      value={info.grossProfit ?? ""}
+                      inputMode="decimal"
+                      onBlur={() => validateFieldOnBlur("grossProfit")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            grossProfit: sanitizeDecimalInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+                  <FormField label="Asset Size" hint="Use the declared amount in pesos.">
+                    <input
+                      aria-label="Asset Size"
+                      className={applicantFormControlClass}
+                      value={info.assetSize ?? ""}
+                      inputMode="decimal"
+                      onBlur={() => validateFieldOnBlur("assetSize")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            assetSize: sanitizeDecimalInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+                </div>
+              </div>
+
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Workforce Headcount</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Employee headcount by sex and residency within or outside E.B. Magalona.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FormField label="Total Employees" hint="Total number of personnel employed.">
+                    <input
+                      aria-label="Total Employees"
+                      className={applicantFormControlClass}
+                      value={info.totalEmployees ?? ""}
+                      inputMode="numeric"
+                      onBlur={() => validateFieldOnBlur("totalEmployees")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            totalEmployees: sanitizeIntegerInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+                  <FormField label="Male Employees" hint="Number of male employees.">
+                    <input
+                      aria-label="Male Employees"
+                      className={applicantFormControlClass}
+                      value={info.maleEmployees ?? ""}
+                      inputMode="numeric"
+                      onBlur={() => validateFieldOnBlur("maleEmployees")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            maleEmployees: sanitizeIntegerInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+                  <FormField label="Female Employees" hint="Number of female employees.">
+                    <input
+                      aria-label="Female Employees"
+                      className={applicantFormControlClass}
+                      value={info.femaleEmployees ?? ""}
+                      inputMode="numeric"
+                      onBlur={() => validateFieldOnBlur("femaleEmployees")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            femaleEmployees: sanitizeIntegerInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+</div>
+</div>
+
+<div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+<div className="border-b border-[var(--border-color)] pb-2.5">
+<h4 className="text-sm font-semibold text-[var(--foreground)]">Employee Residency</h4>
+<p className="mt-0.5 text-xs text-[var(--ink-muted)]">Where employees reside: within or outside E.B. Magalona.</p>
+</div>
+<div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FormField
+                    label="Employees Residing within Municipality"
+                    hint="Employees residing within E.B. Magalona."
+                  >
+                    <input
+                      aria-label="Employees Residing within Municipality"
+                      className={applicantFormControlClass}
+                      value={info.employeesWithinMunicipality ?? ""}
+                      inputMode="numeric"
+                      onBlur={() => validateFieldOnBlur("employeesWithinMunicipality")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            employeesWithinMunicipality: sanitizeIntegerInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+                  <FormField
+                    label="Residents Not Residing in E.B. Magalona"
+                    hint="Number of residents/employees who do not reside in E.B. Magalona."
+                  >
+                    <input
+                      data-field-key="employeesOutsideMunicipality"
+                      aria-label="Residents Not Residing in E.B. Magalona"
+                      className={applicantFormControlClass}
+                      value={info.employeesOutsideMunicipality ?? ""}
+                      inputMode="numeric"
+                      onBlur={() => validateFieldOnBlur("employeesOutsideMunicipality")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            employeesOutsideMunicipality: sanitizeIntegerInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+                </div>
+              </div>
+
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Delivery Vehicles</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Number of service or delivery vehicles used in business operations.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FormField label="Van / Truck" hint="Number of vans or trucks, if applicable.">
+                    <input
+                      aria-label="Van / Truck"
+                      className={applicantFormControlClass}
+                      value={info.deliveryVanTruck ?? ""}
+                      inputMode="numeric"
+                      onBlur={() => validateFieldOnBlur("deliveryVanTruck")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            deliveryVanTruck: sanitizeIntegerInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+
+                  <FormField label="Motorcycle" hint="Number of motorcycles, if applicable.">
+                    <input
+                      aria-label="Motorcycle"
+                      className={applicantFormControlClass}
+                      value={info.deliveryMotorcycle ?? ""}
+                      inputMode="numeric"
+                      onBlur={() => validateFieldOnBlur("deliveryMotorcycle")}
+                      onChange={(event) =>
+                        setInfo((current) =>
+                          normalizeBusinessInfo({
+                            ...current,
+                            deliveryMotorcycle: sanitizeIntegerInput(event.target.value),
+                          })
+                        )
+                      }
+                    />
+                  </FormField>
+                </div>
+              </div>
             </div>
           </SectionCard>
 
           <SectionCard
-            title="Property and Tax Basis"
+            title="Property and Tax Declaration"
             description="Property details for business location and assessment basis."
           >
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2 items-start">
               <FormField label="Property Ownership">
                 <select
                   className={applicantFormControlClass}
@@ -1903,6 +2193,7 @@ export function RenewalApplicationForm() {
                   aria-label="Tax Declaration Number"
                   className={applicantFormControlClass}
                   value={info.taxDeclarationNumber ?? ""}
+                  maxLength={100}
                   placeholder="2026-18045-00001"
                   disabled={isReadOnly}
                   onBlur={() => validateFieldOnBlur("taxDeclarationNumber")}
@@ -1925,13 +2216,14 @@ export function RenewalApplicationForm() {
                   aria-label="Property Identification Number"
                   className={applicantFormControlClass}
                   value={info.propertyIdentificationNumber ?? ""}
+                  maxLength={50}
                   placeholder="180-08-002-001-001"
                   disabled={isReadOnly}
                   onBlur={() => validateFieldOnBlur("propertyIdentificationNumber")}
                   onChange={(event) =>
                     setInfo((current) => ({
                       ...current,
-                      propertyIdentificationNumber: event.target.value,
+                      propertyIdentificationNumber: autoFormatPropertyIdentificationNumber(event.target.value),
                     }))
                   }
                 />
@@ -1944,6 +2236,14 @@ export function RenewalApplicationForm() {
                   : "If the property is not owned, enter the tax declaration number if available, and ensure the lease contract is attached."}
               </div>
 
+</div>
+</SectionCard>
+
+<SectionCard
+title="Tax Incentives"
+description="Government-granted tax incentives held by the business, if any."
+>
+<div className="grid gap-4 md:grid-cols-2 items-start">
               <div className="md:col-span-2">
                 <FormField
                   label="Tax Incentives from Government Entity"
@@ -2006,6 +2306,7 @@ export function RenewalApplicationForm() {
                       aria-label="Tax Incentive Details"
                       className={applicantFormControlClass}
                       value={info.taxIncentives ?? ""}
+                      maxLength={50}
                       disabled={isReadOnly}
                       onBlur={() => validateFieldOnBlur("taxIncentives")}
                       onChange={(event) =>
@@ -2259,6 +2560,16 @@ export function RenewalApplicationForm() {
                 label="Payment Receipt"
                 value={uploadedDocuments["Payment Receipt"]?.fileName || info.paymentReceiptFileName || "None uploaded"}
                 helper="Uploaded official payment receipt"
+              />
+              <ReviewStat
+                label="Employees Within E.B. Magalona"
+                value={info.employeesWithinMunicipality?.trim() || "0"}
+                helper="Employees residing within E.B. Magalona"
+              />
+              <ReviewStat
+                label="Residents Not Residing in E.B. Magalona"
+                value={info.employeesOutsideMunicipality?.trim() || "0"}
+                helper="Employees/residents residing outside E.B. Magalona"
               />
             </div>
 

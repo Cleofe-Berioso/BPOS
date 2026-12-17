@@ -19,6 +19,7 @@ import { FormField } from "@/components/ui/form-field";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { SectionCard } from "@/components/ui/section-card";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 import { JitDeclaredInputsPanels } from "@/components/jit/jit-declared-inputs-panels";
 import {
   createEmptyChecklistDraft,
@@ -67,6 +68,10 @@ interface InspectableBusinessRow {
   remarks: string | null;
   updatedAt: string;
   latestInspection: {
+    inspectionId?: string;
+    inspectorId?: string;
+    inspectorName?: string;
+    inspectorEmail?: string | null;
     complianceStatus: "PENDING_REVIEW" | "COMPLIANT" | "NON_COMPLIANT";
     status:
       | "COMPLIANT"
@@ -132,7 +137,40 @@ export function JitInspectBusinessClient() {
   const [declaredInputs, setDeclaredInputs] = useState<JitDeclaredInputsPayload | null>(null);
   const [declaredInputsLoading, setDeclaredInputsLoading] = useState(false);
   const [checklistDraft, setChecklistDraft] = useState<ChecklistDraftState>(createEmptyChecklistDraft);
+  const [inspectorProfile, setInspectorProfile] = useState<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  } | null>(null);
   const previousBusinessRecordIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadInspectorProfile() {
+      try {
+        const res = await fetch("/api/jit/profile", { cache: "no-store" });
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as {
+          profile?: { id: string; name: string; email: string; role: string };
+        };
+        if (active && data.profile) {
+          setInspectorProfile(data.profile);
+        }
+      } catch {
+        // Ignore profile fetch error in tests/fallback environments
+      }
+    }
+    void loadInspectorProfile();
+    const handleProfileUpdated = () => {
+      void loadInspectorProfile();
+    };
+    window.addEventListener("jit-profile-updated", handleProfileUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("jit-profile-updated", handleProfileUpdated);
+    };
+  }, []);
 
   const resetInspectionDraftState = useCallback(() => {
     setChecklistDraft(createEmptyChecklistDraft());
@@ -483,6 +521,11 @@ export function JitInspectBusinessClient() {
                         <p className={`text-xs font-semibold ${inspectionStatusTone(inspStatus)}`}>
                           {formatInspectionStatus(inspStatus)}
                         </p>
+                        {row.latestInspection?.inspectorName ? (
+                          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                            By: {row.latestInspection.inspectorName}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 
@@ -547,6 +590,11 @@ export function JitInspectBusinessClient() {
                         <p className={`text-sm font-semibold ${inspectionStatusTone(inspStatus)} break-words`}>
                           {formatInspectionStatus(inspStatus)}
                         </p>
+                        {row.latestInspection?.inspectorName ? (
+                          <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                            By: {row.latestInspection.inspectorName}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 
@@ -641,8 +689,168 @@ export function JitInspectBusinessClient() {
           <SectionCard
             title="Inspection Submission"
             description="Submit checklist answers, remarks, and evidence. BPLO will determine the official compliance status."
+            action={
+              <ProcessDocumentPrintTrigger
+                buttonLabel="Print Inspection Sheet"
+                documentTitle="JOINT INSPECTION TEAM (JIT) FIELD INSPECTION SHEET"
+                officeName="Joint Inspection Team — Municipality of E.B. Magalona"
+                subtitle={
+                  selectedRow.tradeName
+                    ? `${selectedRow.businessName} / ${selectedRow.tradeName}`
+                    : selectedRow.businessName
+                }
+                referenceNumber={selectedRow.applicationNumber}
+                statusLabel={formatInspectionStatus(selectedRow.latestInspection?.status)}
+                sections={[
+                  {
+                    title: "Inspector Accountability & Document Traceability",
+                    fields: [
+                      {
+                        label: "Inspecting Officer",
+                        value:
+                          inspectorProfile?.name ??
+                          selectedRow.latestInspection?.inspectorName ??
+                          "JIT Field Inspector",
+                      },
+                      {
+                        label: "Inspector System ID",
+                        value:
+                          inspectorProfile?.id ??
+                          selectedRow.latestInspection?.inspectorId ??
+                          "N/A",
+                      },
+                      {
+                        label: "Inspector Official Email",
+                        value:
+                          inspectorProfile?.email ??
+                          selectedRow.latestInspection?.inspectorEmail ??
+                          "N/A",
+                      },
+                      {
+                        label: "Inspecting Office",
+                        value: "Joint Inspection Team (JIT) — Municipality of E.B. Magalona",
+                      },
+                      {
+                        label: "Latest Inspection Ref ID",
+                        value:
+                          selectedRow.latestInspection?.inspectionId ??
+                          "Draft / Pre-Submission",
+                      },
+                      {
+                        label: "Latest Inspected By",
+                        value:
+                          selectedRow.latestInspection?.inspectorName ??
+                          "Not yet submitted",
+                      },
+                    ],
+                  },
+                  {
+                    title: "Business & Permit Information",
+                    fields: [
+                      { label: "Application Number", value: selectedRow.applicationNumber },
+                      { label: "Permit Number", value: selectedRow.permitOrCertificateNumber ?? "N/A" },
+                      { label: "Business Name", value: selectedRow.businessName },
+                      { label: "Trade Name", value: selectedRow.tradeName ?? "-" },
+                      { label: "Owner / Applicant", value: `${selectedRow.ownerName} / ${selectedRow.applicantName}` },
+                      { label: "Business Type", value: selectedRow.businessType ?? "N/A" },
+                      { label: "Line of Business", value: selectedRow.lineOfBusiness ?? "N/A" },
+                      {
+                        label: "Business Address",
+                        value:
+                          [
+                            selectedRow.barangay ? `Brgy. ${selectedRow.barangay}` : "",
+                            selectedRow.address ?? "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "N/A",
+                      },
+                      { label: "GIS Coordinates", value: `${selectedRow.latitude}, ${selectedRow.longitude}` },
+                      { label: "Latest Inspection Status", value: formatInspectionStatus(selectedRow.latestInspection?.status) },
+                    ],
+                  },
+                  ...(declaredInputs
+                    ? [
+                        {
+                          title: "Declared Inputs vs. Field Verification",
+                          fields: [
+                            { label: "Declared Business Area (sqm)", value: String(declaredInputs.operationDetails.businessArea ?? "-") },
+                            { label: "Declared Total Floor Area (sqm)", value: String(declaredInputs.operationDetails.totalFloorArea ?? "-") },
+                            { label: "Declared Total Employees", value: String(declaredInputs.operationDetails.totalEmployees ?? "-") },
+                            { label: "Declared Employees Within Municipality", value: String(declaredInputs.operationDetails.employeesWithinMunicipality ?? "-") },
+                            { label: "Declared Residents Not Residing in E.B. Magalona", value: String(declaredInputs.operationDetails.employeesOutsideMunicipality ?? "0") },
+                            { label: "Declared Delivery Vehicles", value: `${declaredInputs.operationDetails.deliveryVanTruck ?? "0"} van/truck, ${declaredInputs.operationDetails.deliveryMotorcycle ?? "0"} motorcycle` },
+                          ],
+                        },
+                      ]
+                    : []),
+                ]}
+                tableSection={{
+                  title: "Post-Audit Inspection Checklist",
+                  headers: ["Department / Office", "Checklist Question", "Field Response", "Remarks"],
+                  rows: JIT_POST_AUDIT_CHECKLIST_ITEMS.map((item) => [
+                    item.departmentLabel,
+                    item.question,
+                    checklistDraft[item.departmentKey]?.response || "Pending",
+                    checklistDraft[item.departmentKey]?.remarks?.trim() || "None",
+                  ]),
+                }}
+                narrativeSections={[
+                  {
+                    title: "General Field Inspection Remarks",
+                    content: comment.trim() || "No general inspection remarks entered yet.",
+                  },
+                ]}
+                signatories={[
+                  {
+                    label: "Inspected & Certified By",
+                    name:
+                      inspectorProfile?.name ??
+                      selectedRow.latestInspection?.inspectorName ??
+                      undefined,
+                    role: "JIT Field Inspector",
+                  },
+                  { label: "Witnessed / Conformed By", name: selectedRow.ownerName, role: "Business Owner / Representative" },
+                ]}
+              />
+            }
           >
             <div className="space-y-4">
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--muted-surface)] p-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+                      Inspector Accountability &amp; Document Traceability
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-[var(--foreground)]">
+                      Inspecting Officer: {inspectorProfile?.name ?? "JIT Inspector"}{" "}
+                      <span className="font-normal text-xs text-[var(--ink-muted)]">
+                        ({inspectorProfile?.email ?? "Active Session"})
+                      </span>
+                    </p>
+                  </div>
+                  <Link
+                    href="/jit/profile"
+                    className={actionButtonStyles("secondary", "sm")}
+                  >
+                    Manage Inspector Profile
+                  </Link>
+                </div>
+                <div className="mt-2 grid gap-2 text-xs text-[var(--ink-muted)] sm:grid-cols-2">
+                  <p>
+                    <strong className="text-[var(--foreground)]">Inspector Profile ID:</strong>{" "}
+                    <span className="font-mono">{inspectorProfile?.id ?? "Session Verified"}</span>
+                  </p>
+                  <p>
+                    <strong className="text-[var(--foreground)]">Last Recorded Inspection:</strong>{" "}
+                    {selectedRow.latestInspection
+                      ? `${selectedRow.latestInspection.inspectorName ?? "JIT Inspector"} (${new Date(
+                          selectedRow.latestInspection.createdAt
+                        ).toLocaleDateString("en-PH")})`
+                      : "No prior inspection in current cycle"}
+                  </p>
+                </div>
+              </div>
+
               <div className="grid gap-3 md:grid-cols-3">
                 <div className={jitSummaryTileClass}>
                   <p className={jitSummaryLabelClass}>Application Number</p>
@@ -669,6 +877,7 @@ export function JitInspectBusinessClient() {
                 <textarea
                   aria-label="General Inspection Remarks"
                   rows={3}
+                  maxLength={250}
                   value={comment}
                   onChange={(event) => setComment(event.target.value)}
                   className={jitFormControlClass}

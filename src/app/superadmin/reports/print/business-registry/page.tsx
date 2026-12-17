@@ -70,6 +70,8 @@ export default async function BusinessRegistryReportPage({ searchParams }: PageP
 
   const resetHref = "/superadmin/reports/print/business-registry";
 
+  const allRows = rows as unknown as Record<string, unknown>[];
+
   return (
     <div className="report-print-container mx-auto max-w-[1300px] space-y-6 p-4 sm:p-8">
       <ReportPageHeader
@@ -154,13 +156,13 @@ export default async function BusinessRegistryReportPage({ searchParams }: PageP
       </ReportSection>
 
       <ReportSection number={3} title="Summary Statistics" description="Headline counts for the filtered registry view.">
-        <ReportSummaryCard
+        <ReportSummaryCard reportTitle={meta.title} reportPeriod={meta.dateRange}
           items={[
-            { label: "Total Records", value: rows.length, hint: "Business records in scope" },
-            { label: "Active", value: activeCount, hint: "Operating businesses" },
-            { label: "Inactive", value: inactiveCount, hint: "Not currently active" },
-            { label: "Closed", value: closedCount, hint: "Marked closed in registry" },
-            { label: "With Permit", value: withPermit, hint: "Linked to a released permit no." },
+            { label: "Total Records", matchingRows: allRows, matchingColumns: COLUMNS, value: rows.length, hint: "Business records in scope" },
+            { label: "Active", matchingRows: allRows.filter((r) => r.businessStatus === "Active"), matchingColumns: COLUMNS, value: activeCount, hint: "Operating businesses" },
+            { label: "Inactive", matchingRows: allRows.filter((r) => r.businessStatus === "Inactive"), matchingColumns: COLUMNS, value: inactiveCount, hint: "Not currently active" },
+            { label: "Closed", matchingRows: allRows.filter((r) => r.businessStatus === "Closed"), matchingColumns: COLUMNS, value: closedCount, hint: "Marked closed in registry" },
+            { label: "With Permit", matchingRows: allRows.filter((r) => r.permitNumber !== "-"), matchingColumns: COLUMNS, value: withPermit, hint: "Linked to a released permit no." },
           ]}
         />
       </ReportSection>
@@ -169,7 +171,7 @@ export default async function BusinessRegistryReportPage({ searchParams }: PageP
       {rows.length === 0 ? (
         <ReportEmptyState description="No business registry records match the selected filters." />
       ) : (
-        <ReportTable
+        <ReportTable reportTitle={meta.title} reportPeriod={meta.dateRange}
           caption={`${rows.length.toLocaleString("en-PH")} record${rows.length !== 1 ? "s" : ""}`}
           columns={COLUMNS}
           rows={(rows as unknown) as Record<string, unknown>[]}

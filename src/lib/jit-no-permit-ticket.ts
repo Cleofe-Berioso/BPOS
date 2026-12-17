@@ -34,6 +34,8 @@ export interface JitNoPermitNoticePrintData {
   recordedAtLabel: string;
   inspectingOfficeLabel: string;
   inspectingPersonnelLabel: string;
+  inspectorIdLabel?: string;
+  inspectorEmailLabel?: string;
   findings: string;
   requiredAction: string;
 }
@@ -198,7 +200,7 @@ export function buildNoPermitNoticePrintData(record: {
   inspectingOffice: string | null;
   findings: string;
   requiredAction: string;
-  createdBy: { name: string };
+  createdBy: { userId?: string; name: string; email?: string };
 }): JitNoPermitNoticePrintData {
   const inspectingOffice = record.inspectingOffice?.trim() || resolveInspectingOfficeLabel();
 
@@ -211,16 +213,17 @@ export function buildNoPermitNoticePrintData(record: {
     recordedAtLabel: formatRecordedAtLabel(record.createdAt),
     inspectingOfficeLabel: inspectingOffice,
     inspectingPersonnelLabel: record.createdBy.name,
+    inspectorIdLabel: record.createdBy.userId ?? undefined,
+    inspectorEmailLabel: record.createdBy.email ?? undefined,
     findings: record.findings,
     requiredAction: record.requiredAction,
   };
 }
 
-export async function getJitNoPermitNoticePrintAccess(recordId: string, createdById: string) {
+export async function getJitNoPermitNoticePrintAccess(recordId: string, _createdById?: string) {
   const record = await prisma.jitNoPermitRecord.findFirst({
     where: {
       jitNoPermitRecordId: recordId,
-      createdById,
     },
     select: {
       ticketNumber: true,
@@ -234,7 +237,7 @@ export async function getJitNoPermitNoticePrintAccess(recordId: string, createdB
       findings: true,
       requiredAction: true,
       createdBy: {
-        select: { name: true },
+        select: { userId: true, name: true, email: true },
       },
     },
   });
@@ -309,7 +312,7 @@ export async function createJitNoPermitTicket(input: CreateJitNoPermitTicketInpu
         notifiedAt: true,
         createdAt: true,
         createdBy: {
-          select: { name: true },
+          select: { userId: true, name: true, email: true },
         },
       },
     });

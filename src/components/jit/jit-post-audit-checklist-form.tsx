@@ -210,6 +210,7 @@ export function JitPostAuditChecklistForm({
                         id={`checklist-remarks-${item.departmentKey}`}
                         disabled={disabled}
                         rows={2}
+                        maxLength={250}
                         value={entry.remarks}
                         onChange={(event) =>
                           updateItem(item.departmentKey, { remarks: event.target.value })

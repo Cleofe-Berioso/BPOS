@@ -6,7 +6,7 @@ export function FilterBar({
   actions,
   children,
   className = "",
-  contentClassName = "grid gap-3 md:grid-cols-2 xl:grid-cols-4",
+  contentClassName = "grid gap-3 md:grid-cols-2 xl:grid-cols-4 items-start",
 }: {
   title?: string;
   description?: string;
@@ -35,7 +35,9 @@ export function FilterBar({
           {actions ? <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div> : null}
         </div>
       ) : null}
-      <div className={contentClassName}>{children}</div>
+      <div className={`[&_input:not([type=checkbox]):not([type=radio])]:px-3.5 [&_input:not([type=checkbox]):not([type=radio])]:py-2.5 [&_select]:px-3.5 [&_select]:py-2.5 ${contentClassName}`}>
+        {children}
+      </div>
     </section>
   );
 }

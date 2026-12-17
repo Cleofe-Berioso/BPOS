@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { SectionCard } from "@/components/ui/section-card";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 import type { ChecklistItemReadOnlyApiRow } from "@/lib/jit-post-audit-checklist";
 import { DEFAULT_PAGE_SIZE, type PaginationPageSize } from "@/lib/pagination";
 
@@ -173,6 +174,25 @@ export function DepartmentHeadInspectionVerificationClient() {
   const [pageSize, setPageSize] = useState<PaginationPageSize>(DEFAULT_PAGE_SIZE);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter((row) =>
+      [
+        row.applicationNumber,
+        row.businessName,
+        row.tradeName,
+        row.ownerName,
+        row.applicantName,
+        row.inspectorName,
+        row.complianceStatus,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query))
+    );
+  }, [rows, searchQuery]);
 
   const selected = useMemo(
     () => rows.find((row) => row.inspectionId === selectedId) ?? null,
@@ -371,16 +391,42 @@ export function DepartmentHeadInspectionVerificationClient() {
       <SectionCard
         fill
         title="Verification Queue"
-        description="DH_VERIFICATION_PENDING only"
+        description={
+          searchQuery.trim()
+            ? `${filteredRows.length} of ${rows.length} shown • DH_VERIFICATION_PENDING only`
+            : "DH_VERIFICATION_PENDING only"
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
-        {loading ? (
+          <div className="mb-2.5 flex items-center gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search application #, business, owner, inspector…"
+              aria-label="Search verification queue"
+              className={`flex-1 ${dhFormControlClass}`}
+            />
+            {searchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+          {loading ? (
           <LoadingState message="Loading verification queue…" compact />
         ) : rows.length === 0 ? (
           <EmptyState title="No inspections awaiting verification" description="JIT inspections will appear here after submission." />
         ) : (
           <div className="space-y-2">
-            {rows.map((row) => {
+            {filteredRows.length === 0 ? (
+              <div className={dhPanelClass}>No inspections match your search.</div>
+            ) : (
+              filteredRows.map((row) => {
               const active = selectedId === row.inspectionId;
               return (
                 <button
@@ -395,7 +441,7 @@ export function DepartmentHeadInspectionVerificationClient() {
                   <p className="mt-1 ui-caption">Inspector: {row.inspectorName}</p>
                 </button>
               );
-            })}
+            }))}
           </div>
         )}
         <div className="mt-3">
@@ -422,6 +468,60 @@ export function DepartmentHeadInspectionVerificationClient() {
         fill
         title="Inspection Review"
         description={selected ? `${selected.applicationNumber} • ${selected.businessName}` : "Select an inspection to verify."}
+        action={
+          selected ? (
+            <ProcessDocumentPrintTrigger
+              buttonLabel="Print Verification Report"
+              documentTitle="INSPECTION VERIFICATION REPORT"
+              officeName="Office of the Department Head — BPLO"
+              subtitle={`${selected.businessName}${selected.tradeName ? ` / ${selected.tradeName}` : ""}`}
+              referenceNumber={selected.applicationNumber}
+              statusLabel={selected.complianceStatus === "PENDING_REVIEW" ? "Pending Review" : selected.complianceStatus}
+              sections={[
+                {
+                  title: "Business & Inspection Metadata",
+                  fields: [
+                    { label: "Application Number", value: selected.applicationNumber },
+                    { label: "Permit Number", value: selected.permitOrCertificateNumber ?? "N/A" },
+                    { label: "Business Name", value: selected.businessName },
+                    { label: "Trade Name", value: selected.tradeName ?? "-" },
+                    { label: "Owner / Applicant", value: `${selected.ownerName} / ${selected.applicantName}` },
+                    { label: "Business Type", value: selected.businessType },
+                    { label: "Line of Business", value: selected.lineOfBusiness },
+                    { label: "Business Address", value: selected.businessAddress },
+                    { label: "Inspection Date", value: formatDateTime(selected.inspectionDate) },
+                    { label: "JIT Inspector", value: selected.inspectorName },
+                  ],
+                },
+              ]}
+              tableSection={{
+                title: "JIT Post-Audit Checklist Responses",
+                headers: ["Department / Office", "Checklist Question", "Response", "Remarks"],
+                rows: checklistItems.map((item) => [
+                  item.departmentLabel,
+                  item.question,
+                  item.responseLabel,
+                  item.remarks?.trim() || "None",
+                ]),
+              }}
+              narrativeSections={[
+                {
+                  title: "Inspector Findings & Verification Remarks",
+                  content: [
+                    `JIT Inspector Comment: ${selected.inspectorComment ?? "No comment provided."}`,
+                    remarks.trim() ? `Department Head Verification Remarks: ${remarks.trim()}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+                },
+              ]}
+              signatories={[
+                { label: "Inspected By", name: selected.inspectorName, role: "JIT Field Inspector" },
+                { label: "Verified By", role: "Department Head — BPLO" },
+              ]}
+            />
+          ) : undefined
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
         {!selected ? (
@@ -576,6 +676,7 @@ export function DepartmentHeadInspectionVerificationClient() {
                 id="verification-remarks"
                 className={dhFormControlClass}
                 rows={3}
+                maxLength={250}
                 value={remarks}
                 onChange={(event) => setRemarks(event.target.value)}
                 placeholder="Enter verification remarks"

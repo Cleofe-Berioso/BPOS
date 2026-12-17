@@ -117,7 +117,7 @@ export function SearchableSelect({
 
   const displayLabel = selectedLabel ?? options.find((option) => option.value === value)?.label ?? "";
   const triggerBase =
-    "w-full min-h-[2.75rem] rounded-[var(--radius-control)] border px-3 py-2.5 text-sm text-left flex items-center justify-between transition-colors";
+    "w-full min-h-[2.75rem] rounded-[var(--radius-control)] border px-3.5 py-2.5 text-sm text-left flex items-center justify-between gap-2 transition-colors";
   const triggerEnabled =
     "border-[var(--border-color)] bg-[var(--surface)] text-[var(--foreground)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--primary)_15%,transparent)] cursor-pointer";
   const triggerDisabled =
@@ -138,7 +138,7 @@ export function SearchableSelect({
         className={`${triggerBase} ${disabled || loading ? triggerDisabled : triggerEnabled} ${triggerError}`}
         onClick={handleTriggerClick}
       >
-        <span className={displayLabel ? "text-[var(--foreground)]" : "text-[var(--ink-muted)]"}>
+        <span className={`truncate ${displayLabel ? "text-[var(--foreground)]" : "text-[var(--ink-muted)]"}`}>
           {loading ? "Loading…" : displayLabel || placeholder}
         </span>
         <svg
@@ -158,29 +158,43 @@ export function SearchableSelect({
       {open ? (
         <div className="absolute z-50 mt-1 w-full rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] shadow-lg">
           <div className="border-b border-[var(--border-color)] p-2">
-            <input
-              ref={searchRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Search…"
-              aria-label="Search options"
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? errorId : undefined}
-              className="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--ink-muted)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--primary)_15%,transparent)]"
-            />
+            <div className="relative">
+              <svg
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <input
+                ref={searchRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Search…"
+                aria-label="Search options"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? errorId : undefined}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] py-2 pl-9 pr-3.5 text-sm text-[var(--foreground)] placeholder:text-[var(--ink-muted)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--primary)_15%,transparent)]"
+              />
+            </div>
           </div>
 
-          {error ? <div id={errorId} className="ui-inline-error px-3 py-2">{error}</div> : null}
+          {error ? <div id={errorId} className="ui-inline-error px-3.5 py-2">{error}</div> : null}
 
           <div role="listbox" className="max-h-56 overflow-y-auto py-1">
             {loading ? (
-              <div className="px-3 py-2 text-sm text-[var(--ink-muted)]">Loading…</div>
+              <div className="px-3.5 py-2 text-sm text-[var(--ink-muted)]">Loading…</div>
             ) : error ? (
-              <div className="ui-inline-error px-3 py-2">{error}</div>
+              <div className="ui-inline-error px-3.5 py-2">{error}</div>
             ) : filtered.length === 0 ? (
-              <div className="px-3 py-2 text-sm italic text-[var(--ink-muted)]">{emptyMessage}</div>
+              <div className="px-3.5 py-2 text-sm italic text-[var(--ink-muted)]">{emptyMessage}</div>
             ) : (
               filtered.map((option, index) => (
                 <div
@@ -195,7 +209,7 @@ export function SearchableSelect({
                     setQuery("");
                   }}
                   onMouseEnter={() => setHighlightIndex(index)}
-                  className={`cursor-pointer px-3 py-2 text-sm transition-colors ${index === highlightIndex
+                  className={`cursor-pointer px-3.5 py-2 text-sm transition-colors ${index === highlightIndex
                       ? "bg-[var(--primary-soft)] text-[var(--primary-strong)]"
                       : option.value === value
                         ? "bg-[var(--muted-surface)] font-medium text-[var(--foreground)]"

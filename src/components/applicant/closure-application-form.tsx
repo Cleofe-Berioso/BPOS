@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { defaultBusinessInfo } from "@/lib/applicant-mock";
 import { FormStepper } from "@/components/applicant/form-stepper";
+import { ApplicationVerificationTemplate } from "@/components/print/application-verification-template";
 import { RequirementsUploadTable } from "@/components/applicant/requirements-upload-table";
 import {
   applicantErrorPanelClass,
@@ -13,6 +14,7 @@ import {
   applicantSummaryLabelClass,
   applicantSummaryTileClass,
   applicantSummaryValueClass,
+  applicantWarningPanelClass,
 } from "@/components/applicant/applicant-ui-styles";
 import {
   getDocumentRequirementDescription,
@@ -256,9 +258,8 @@ export function ClosureApplicationForm() {
   const [applicationId, setApplicationId] = useState<string | undefined>(editId ?? undefined);
   const [draftLoading, setDraftLoading] = useState(Boolean(editId));
   const [selectedBusinessId, setSelectedBusinessId] = useState("");
-  const [records, setRecords] = useState<
-    ClosureRecord[]
-  >([]);
+  const [records, setRecords] = useState<ClosureRecord[]>([]);
+  const [blockedRecords, setBlockedRecords] = useState<ClosureRecord[]>([]);
   const [selectedBusinessName, setSelectedBusinessName] = useState(defaultBusinessInfo.businessName);
   const [selectedBusinessInfo, setSelectedBusinessInfo] = useState<BusinessInfo>(defaultBusinessInfo);
   const [closureType, setClosureType] = useState<ClosureTypeValue>("");
@@ -277,6 +278,7 @@ export function ClosureApplicationForm() {
     text: string;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
   const [validationDetail, setValidationDetail] = useState<SubmitValidationErrorDetail | null>(null);
   const [existingApplicationAccess, setExistingApplicationAccess] = useState<{
     canEdit: boolean;
@@ -375,11 +377,13 @@ export function ClosureApplicationForm() {
       const data = (await parseApiResponseSafely(response)) as {
         records?: ClosureRecord[];
         complianceForcedRecords?: ClosureRecord[];
+        blockedRecords?: ClosureRecord[];
       };
 
       if (!active || !response.ok || !data.records) return;
 
       setRecords(data.records);
+      setBlockedRecords(data.blockedRecords ?? []);
       // When editing a draft, business selection comes from the saved application — do not auto-pick.
       if (editId) return;
 
@@ -508,6 +512,14 @@ export function ClosureApplicationForm() {
   function next() {
     if (step === 0 && !selectedBusinessId) {
       setStatusMessage({ kind: "error", text: "Select an existing business record before proceeding." });
+      return;
+    }
+
+    if (step === 0 && selectedRecord && !selectedRecord.closureEligibility?.eligible) {
+      setStatusMessage({
+        kind: "error",
+        text: selectedRecord.closureEligibility.userFriendlyReason || "Selected business record is not eligible for closure.",
+      });
       return;
     }
 
@@ -862,10 +874,32 @@ export function ClosureApplicationForm() {
           description="Closure starts from an existing registered business record so the correct business history is preserved."
         >
           {records.length === 0 ? (
-            <EmptyState
-              title="No records available yet"
-              description="No action is required right now. This closure form will populate once you have an existing business record."
-            />
+            <div className="space-y-4">
+              <EmptyState
+                title={blockedRecords.length > 0 ? "No eligible closure records" : "No records available yet"}
+                description={
+                  blockedRecords.length > 0
+                    ? "Some businesses are currently unavailable for closure. Review the section below for reasons."
+                    : "No action is required right now. This closure form will populate once you have an existing business record."
+                }
+              />
+              {blockedRecords.length > 0 ? (
+                <div className={applicantWarningPanelClass}>
+                  <p className="text-sm font-semibold text-[var(--foreground)]">Unavailable for closure</p>
+                  <div className="mt-3 space-y-3">
+                    {blockedRecords.map((record) => (
+                      <div key={record.id} className={`${applicantHighlightPanelClass} text-sm text-[var(--ink-muted)]`}>
+                        <p className="font-semibold text-[var(--foreground)]">{record.businessName}</p>
+                        <p className="ui-caption">{record.registrationNumber}</p>
+                        <p className="mt-1 text-sm text-[var(--ink-muted)]">
+                          {record.closureEligibility.userFriendlyReason ?? "Unavailable for closure."}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           ) : (
             <div className="space-y-4">
               <FormField
@@ -923,127 +957,162 @@ export function ClosureApplicationForm() {
                 />
               ) : null}
 
-              <FormField
-                label="Closure Type"
-                hint={
-                  isComplianceForcedClosure
-                    ? "This business has a compliance-related restriction and must complete closure processing."
-                    : "Select the closure type that best matches this filing."
-                }
-                required
-              >
-                <select
-                  className={applicantFormControlClass}
-                  value={closureType}
-                  disabled={isComplianceForcedClosure}
-                  onChange={(event) => setClosureType(event.target.value as ClosureTypeValue)}
-                >
-                  <option value="">Select closure type</option>
-                  {CLOSURE_TYPE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                {isComplianceForcedClosure ? (
-                  <p className="mt-2 text-xs font-medium text-[var(--warning)]">
-                    This business requires closure processing because of a compliance-related restriction.
-                  </p>
-                ) : null}
-              </FormField>
-
-              {closureType === "OTHERS" ? (
-                <FormField
-                  label="Please specify"
-                  hint="Provide a short reason for selecting Others."
-                  required
-                >
-                  <textarea
-                    aria-label="Please specify"
-                    className={`min-h-[96px] ${applicantFormControlClass}`}
-                    value={closureTypeOtherReason}
-                    onChange={(event) => setClosureTypeOtherReason(event.target.value)}
-                    placeholder="Describe the closure reason"
-                    disabled={isComplianceForcedClosure}
-                  />
-                </FormField>
+              {blockedRecords.length > 0 ? (
+                <div className={applicantWarningPanelClass}>
+                  <p className="text-sm font-semibold text-[var(--foreground)]">Unavailable for closure</p>
+                  <div className="mt-3 space-y-3">
+                    {blockedRecords.map((record) => (
+                      <div key={record.id} className={`${applicantHighlightPanelClass} text-sm text-[var(--ink-muted)]`}>
+                        <p className="font-semibold text-[var(--foreground)]">{record.businessName}</p>
+                        <p className="ui-caption">{record.registrationNumber}</p>
+                        <p className="mt-1 text-sm text-[var(--ink-muted)]">
+                          {record.closureEligibility.userFriendlyReason ?? "Unavailable for closure."}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               ) : null}
 
-              <div className={`${applicantHighlightPanelClass} space-y-4`}>
-                <p className="text-sm font-semibold text-[var(--foreground)]">Business Operations</p>
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Closure Details &amp; Schedule</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Select the reason for closing the business and the final date of operation.</p>
+                </div>
 
-                <FormField
-                  label="Line of Business"
-                  hint="Auto-filled from the selected business record."
-                  required
-                >
-                  <select
-                    className={applicantFormControlClass}
-                    value={closureLineOfBusiness}
-                    onChange={(event) => setClosureLineOfBusiness(event.target.value)}
-                  >
-                    <option value="" disabled>Select line of business</option>
-                    {lineOfBusinessOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </FormField>
-
-                <FormField
-                  label="Business Activity"
-                  hint="Auto-filled from the selected business record."
-                  required
-                >
-                  <select
-                    className={applicantFormControlClass}
-                    value={closureBusinessActivity}
-                    onChange={(event) => {
-                      setClosureBusinessActivity(event.target.value);
-                      if (event.target.value !== "Others, please specify") {
-                        setClosureBusinessActivityOther("");
-                      }
-                    }}
-                  >
-                    <option value="" disabled>Select business activity</option>
-                    {CLOSURE_BUSINESS_ACTIVITY_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
-                    ))}
-                  </select>
-                </FormField>
-
-                {closureBusinessActivity === "Others, please specify" ? (
+                <div className="grid gap-4 md:grid-cols-2 items-start">
                   <FormField
-                    label="Please specify business activity"
-                    hint="Describe the specific business activity."
+                    label="Closure Type"
+                    hint={
+                      isComplianceForcedClosure
+                        ? "This business has a compliance-related restriction and must complete closure processing."
+                        : "Select the closure type that best matches this filing."
+                    }
+                    required
+                  >
+                    <select
+                      className={applicantFormControlClass}
+                      value={closureType}
+                      disabled={isComplianceForcedClosure}
+                      onChange={(event) => setClosureType(event.target.value as ClosureTypeValue)}
+                    >
+                      <option value="">Select closure type</option>
+                      {CLOSURE_TYPE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    {isComplianceForcedClosure ? (
+                      <p className="mt-2 text-xs font-medium text-[var(--warning)]">
+                        This business requires closure processing because of a compliance-related restriction.
+                      </p>
+                    ) : null}
+                  </FormField>
+
+                  <FormField
+                    label="Last Date of Operation"
+                    hint="Defaults to today's date. Change only if the business stopped earlier."
                     required
                   >
                     <input
-                      type="text"
-                      aria-label="Please specify business activity"
+                      type="date"
+                      aria-label="Last Date of Operation"
                       className={applicantFormControlClass}
-                      value={closureBusinessActivityOther}
-                      onChange={(event) => setClosureBusinessActivityOther(event.target.value)}
-                      placeholder="Enter business activity"
+                      value={closureLastDateOfOperation}
+                      max={new Date().toISOString().split("T")[0]}
+                      onChange={(event) => setClosureLastDateOfOperation(event.target.value)}
                     />
                   </FormField>
-                ) : null}
 
-                <FormField
-                  label="Last Date of Operation"
-                  hint="Defaults to today's date. Change only if the business stopped earlier."
-                  required
-                >
-                  <input
-                    type="date"
-                    aria-label="Last Date of Operation"
-                    className={applicantFormControlClass}
-                    value={closureLastDateOfOperation}
-                    max={new Date().toISOString().split("T")[0]}
-                    onChange={(event) => setClosureLastDateOfOperation(event.target.value)}
-                  />
-                </FormField>
+                  {closureType === "OTHERS" ? (
+                    <div className="md:col-span-2">
+                      <FormField
+                        label="Please specify"
+                        hint="Provide a short reason for selecting Others."
+                        required
+                      >
+                        <textarea
+                          aria-label="Please specify"
+                          className={`min-h-[96px] ${applicantFormControlClass}`}
+                          value={closureTypeOtherReason}
+                          maxLength={500}
+                          onChange={(event) => setClosureTypeOtherReason(event.target.value)}
+                          placeholder="Describe the closure reason"
+                          disabled={isComplianceForcedClosure}
+                        />
+                      </FormField>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
 
+              <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+                <div className="border-b border-[var(--border-color)] pb-2.5">
+                  <h4 className="text-sm font-semibold text-[var(--foreground)]">Business Activity Summary</h4>
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Confirm the line of business and operating activity of the business being closed.</p>
+                </div>
 
+                <div className="grid gap-4 md:grid-cols-2 items-start">
+                  <FormField
+                    label="Line of Business"
+                    hint="Auto-filled from the selected business record."
+                    required
+                  >
+                    <select
+                      className={applicantFormControlClass}
+                      value={closureLineOfBusiness}
+                      onChange={(event) => setClosureLineOfBusiness(event.target.value)}
+                    >
+                      <option value="" disabled>Select line of business</option>
+                      {lineOfBusinessOptions.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  <FormField
+                    label="Business Activity"
+                    hint="Auto-filled from the selected business record."
+                    required
+                  >
+                    <select
+                      className={applicantFormControlClass}
+                      value={closureBusinessActivity}
+                      onChange={(event) => {
+                        setClosureBusinessActivity(event.target.value);
+                        if (event.target.value !== "Others, please specify") {
+                          setClosureBusinessActivityOther("");
+                        }
+                      }}
+                    >
+                      <option value="" disabled>Select business activity</option>
+                      {CLOSURE_BUSINESS_ACTIVITY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  {closureBusinessActivity === "Others, please specify" ? (
+                    <div className="md:col-span-2">
+                      <FormField
+                        label="Please specify business activity"
+                        hint="Describe the specific business activity."
+                        required
+                      >
+                        <input
+                          type="text"
+                          aria-label="Please specify business activity"
+                          className={applicantFormControlClass}
+                          value={closureBusinessActivityOther}
+                          maxLength={100}
+                          onChange={(event) => setClosureBusinessActivityOther(event.target.value)}
+                          placeholder="Enter business activity"
+                        />
+                      </FormField>
+                    </div>
+                  ) : null}
+                </div>
               </div>
 
               {selectedRecord ? (
@@ -1137,6 +1206,13 @@ export function ClosureApplicationForm() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setShowPrintPreview(true)}
+                  className={actionButtonStyles("secondary", "md")}
+                >
+                  Print Verification Form
+                </button>
+                <button
+                  type="button"
                   disabled={submitting || records.length === 0}
                   onClick={handleFinalSubmit}
                   className={actionButtonStyles("primary", "md")}
@@ -1215,6 +1291,22 @@ export function ClosureApplicationForm() {
           </SectionCard>
 
           {validationDetail ? <ValidationPanel detail={validationDetail} onBack={back} /> : null}
+          {showPrintPreview ? (
+            <ApplicationVerificationTemplate
+              info={{
+                ...selectedBusinessInfo,
+                lineOfBusiness: closureLineOfBusiness || selectedBusinessInfo.lineOfBusiness,
+                businessActivity:
+                  closureBusinessActivity === "Others, please specify" && closureBusinessActivityOther.trim()
+                    ? `Others: ${closureBusinessActivityOther.trim()}`
+                    : closureBusinessActivity || selectedBusinessInfo.businessActivity,
+              }}
+              applicationTypeLabel="Business Closure Application"
+              requiredDocuments={requiredDocs}
+              uploadedDocumentNames={Object.values(uploadedDocuments).map((d) => d.documentName)}
+              onClose={() => setShowPrintPreview(false)}
+            />
+          ) : null}
         </div>
       ) : null}
 

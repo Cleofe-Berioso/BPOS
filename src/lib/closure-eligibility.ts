@@ -122,6 +122,41 @@ function buildBusinessInfo(row: any): BusinessInfo {
 }
 
 
+export const RESOLVED_TERMINAL_APPLICATION_STATUSES = new Set([
+  "RELEASED",
+  "REJECTED",
+  "REVOKED",
+]);
+
+export function isUnresolvedApplicationStatus(status: string): boolean {
+  return !RESOLVED_TERMINAL_APPLICATION_STATUSES.has(status);
+}
+
+export type ClosureApplicationSnapshotItem = {
+  businessApplicationId?: string;
+  applicationType?: string;
+  status: string;
+  createdAt?: Date;
+};
+
+export function findUnresolvedLifecycleApplication(
+  applications: Array<ClosureApplicationSnapshotItem>,
+  currentApplicationId?: string | null
+): ClosureApplicationSnapshotItem | null {
+  for (const app of applications) {
+    if (currentApplicationId && app.businessApplicationId === currentApplicationId) {
+      continue;
+    }
+    const type = app.applicationType ?? "CLOSURE";
+    if (type === "RENEWAL" || type === "CLOSURE") {
+      if (isUnresolvedApplicationStatus(app.status)) {
+        return app;
+      }
+    }
+  }
+  return null;
+}
+
 function getComplianceForcedClosureReason(): string {
   return "This business requires closure processing because of a compliance-related restriction.";
 }
@@ -129,6 +164,7 @@ function getComplianceForcedClosureReason(): string {
 function pickBlockingInspection(inspections: BusinessSnapshot["inspections"]): BusinessSnapshot["inspections"][number] | null {
   const candidates = inspections
     .filter((inspection) => inspection.nonComplianceType === "GOVERNMENT_AGENCY_RELATED")
+    .filter((inspection) => inspection.revocationDecision !== "DENIED")
     .filter((inspection) => inspection.forcedClosure || FORCED_CLOSURE_STATUSES.has(inspection.complianceCaseStatus))
     .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
 
@@ -138,23 +174,58 @@ function pickBlockingInspection(inspections: BusinessSnapshot["inspections"]): B
 type BusinessSnapshot = {
   businessStatus: "ACTIVE" | "INACTIVE" | "CLOSED";
   location: { status: string | null } | null;
-  applications: Array<{ status: string }>;
+  applications: Array<ClosureApplicationSnapshotItem>;
   inspections: Array<{
     inspectionId: string;
     nonComplianceType: string | null;
     complianceCaseStatus: string;
     forcedClosure: boolean;
+    revocationDecision?: string | null;
     createdAt: Date;
   }>;
 };
 
-function getEligibility(snapshot: BusinessSnapshot): ClosureEligibilityResult {
+function getEligibility(
+  snapshot: BusinessSnapshot,
+  currentApplicationId?: string | null
+): ClosureEligibilityResult {
   if (snapshot.businessStatus === "CLOSED") {
     return {
       eligible: false,
       isComplianceForcedClosure: false,
       reasonCode: "BUSINESS_CLOSED",
       userFriendlyReason: "This business is already closed and cannot be submitted for closure again.",
+      blockingInspectionId: null,
+      complianceCaseStatus: null,
+      nonComplianceType: null,
+    };
+  }
+
+  const unresolvedApp = findUnresolvedLifecycleApplication(snapshot.applications, currentApplicationId);
+  if (unresolvedApp) {
+    const isReturned = unresolvedApp.status === "RETURNED_FOR_CORRECTION";
+    const appType = unresolvedApp.applicationType === "RENEWAL" ? "RENEWAL" : "CLOSURE";
+    if (appType === "RENEWAL") {
+      return {
+        eligible: false,
+        isComplianceForcedClosure: false,
+        reasonCode: "UNRESOLVED_RENEWAL_APPLICATION",
+        userFriendlyReason: isReturned
+          ? "This business has an existing Renewal application returned for correction. It must be corrected or completed rather than replaced by another application."
+          : "This business already has an existing unresolved Renewal application. A new Renewal or Closure application may only be submitted after the existing application has reached a resolved terminal status.",
+        blockingInspectionId: null,
+        complianceCaseStatus: null,
+        nonComplianceType: null,
+      };
+    }
+
+    return {
+      eligible: false,
+      isComplianceForcedClosure: false,
+      reasonCode: "UNRESOLVED_CLOSURE_APPLICATION",
+      userFriendlyReason: isReturned
+        ? "This business has an existing Closure application returned for correction. It must be corrected or completed rather than replaced by another application."
+        : "This business already has an existing unresolved Closure application. A new Renewal or Closure application may only be submitted after the existing application has reached a resolved terminal status.",
       blockingInspectionId: null,
       complianceCaseStatus: null,
       nonComplianceType: null,
@@ -223,13 +294,17 @@ export function getClosureBusinessReason(snapshot: BusinessSnapshot): string | n
 }
 
 /** Exported for unit tests and shared callers that need the full eligibility result. */
-export function evaluateClosureEligibility(snapshot: BusinessSnapshot): ClosureEligibilityResult {
-  return getEligibility(snapshot);
+export function evaluateClosureEligibility(
+  snapshot: BusinessSnapshot,
+  currentApplicationId?: string | null
+): ClosureEligibilityResult {
+  return getEligibility(snapshot, currentApplicationId);
 }
 
 export async function resolveClosureEligibilityForBusiness(
   applicantId: string,
-  businessRecordId: string
+  businessRecordId: string,
+  currentApplicationId?: string | null
 ): Promise<ClosureEligibilityResult> {
   const row = await prisma.businessRecord.findFirst({
     where: {
@@ -245,13 +320,14 @@ export async function resolveClosureEligibilityForBusiness(
         },
       },
       applications: {
-        where: {
-          status: {
-            in: [...CLOSURE_APPLICATION_STATUSES],
-          },
-        },
         select: {
+          businessApplicationId: true,
+          applicationType: true,
           status: true,
+          createdAt: true,
+        },
+        orderBy: {
+          createdAt: "desc",
         },
       },
       inspections: {
@@ -260,6 +336,7 @@ export async function resolveClosureEligibilityForBusiness(
           nonComplianceType: true,
           complianceCaseStatus: true,
           forcedClosure: true,
+          revocationDecision: true,
           createdAt: true,
         },
         orderBy: {
@@ -281,17 +358,21 @@ export async function resolveClosureEligibilityForBusiness(
     };
   }
 
-  return getEligibility({
-    businessStatus: row.businessStatus as BusinessSnapshot["businessStatus"],
-    location: row.location,
-    applications: row.applications,
-    inspections: row.inspections,
-  });
+  return getEligibility(
+    {
+      businessStatus: row.businessStatus as BusinessSnapshot["businessStatus"],
+      location: row.location,
+      applications: row.applications,
+      inspections: row.inspections,
+    },
+    currentApplicationId
+  );
 }
 
 export async function listClosureEligibleBusinesses(applicantId: string): Promise<{
   records: ClosureBusinessRecordRow[];
   complianceForcedRecords: ClosureBusinessRecordRow[];
+  blockedRecords: ClosureBusinessRecordRow[];
 }> {
   const rows = await prisma.businessRecord.findMany({
     where: {
@@ -309,13 +390,14 @@ export async function listClosureEligibleBusinesses(applicantId: string): Promis
         },
       },
       applications: {
-        where: {
-          status: {
-            in: [...CLOSURE_APPLICATION_STATUSES],
-          },
-        },
         select: {
+          businessApplicationId: true,
+          applicationType: true,
           status: true,
+          createdAt: true,
+        },
+        orderBy: {
+          createdAt: "desc",
         },
       },
       inspections: {
@@ -324,6 +406,7 @@ export async function listClosureEligibleBusinesses(applicantId: string): Promis
           nonComplianceType: true,
           complianceCaseStatus: true,
           forcedClosure: true,
+          revocationDecision: true,
           createdAt: true,
         },
         orderBy: {
@@ -358,6 +441,9 @@ export async function listClosureEligibleBusinesses(applicantId: string): Promis
 
   return {
     records: records.filter((record) => record.closureEligibility.eligible),
-    complianceForcedRecords: records.filter((record) => record.closureEligibility.isComplianceForcedClosure),
+    complianceForcedRecords: records.filter(
+      (record) => record.closureEligibility.eligible && record.closureEligibility.isComplianceForcedClosure
+    ),
+    blockedRecords: records.filter((record) => !record.closureEligibility.eligible),
   };
 }

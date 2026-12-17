@@ -1,11 +1,11 @@
-import { listActivePermittedBusinessLocations, listActivePermittedBusinessLocationsPaginated, type BusinessLocationMapRow } from "@/lib/business-location";
+import { listActivePermittedBusinessLocations, type BusinessLocationMapRow } from "@/lib/business-location";
 import {
   getChecklistQuestionForDepartment,
   type ChecklistItemInput,
 } from "@/lib/jit-post-audit-checklist";
 import { getJitInspectionCycleStartedAt } from "@/lib/jit-settings";
 import { prisma } from "@/lib/prisma";
-import type { PaginatedResult } from "@/lib/pagination";
+import { buildPaginatedResult, resolvePagination, type PaginatedResult } from "@/lib/pagination";
 
 type ComplianceStatus = "PENDING_REVIEW" | "COMPLIANT" | "NON_COMPLIANT";
 type InspectionStatus =
@@ -47,6 +47,10 @@ export type JitMapMarkerSettlementHints = {
 
 export interface JitInspectableBusinessRow extends BusinessLocationMapRow {
   latestInspection: {
+    inspectionId?: string;
+    inspectorId?: string;
+    inspectorName?: string;
+    inspectorEmail?: string | null;
     complianceStatus: ComplianceStatus;
     status: InspectionStatus;
     createdAt: string;
@@ -135,7 +139,8 @@ export function getJitMapMarkerColor(status: JitMapMarkerStatus): string {
 
 export async function listJitInspectableBusinesses(): Promise<JitInspectableBusinessRow[]> {
   const rows = await listActivePermittedBusinessLocations();
-  return attachLatestInspections(rows);
+  const records = await attachLatestInspections(rows);
+  return records.filter((row) => row.latestInspection?.status !== "REVOKED");
 }
 
 async function attachLatestInspections(rows: BusinessLocationMapRow[]): Promise<JitInspectableBusinessRow[]> {
@@ -158,6 +163,14 @@ async function attachLatestInspections(rows: BusinessLocationMapRow[]): Promise<
       createdAt: "desc",
     },
     select: {
+      inspectionId: true,
+      inspectorId: true,
+      inspector: {
+        select: {
+          name: true,
+          email: true,
+        },
+      },
       businessRecordId: true,
       complianceStatus: true,
       status: true,
@@ -195,6 +208,10 @@ async function attachLatestInspections(rows: BusinessLocationMapRow[]): Promise<
     return {
       ...row,
       latestInspection: {
+        inspectionId: latest.inspectionId,
+        inspectorId: latest.inspectorId,
+        inspectorName: latest.inspector?.name ?? "JIT Inspector",
+        inspectorEmail: latest.inspector?.email ?? null,
         complianceStatus: (isSettledOrDenied ? "COMPLIANT" : latest.complianceStatus) as ComplianceStatus,
         status: (isSettledOrDenied ? "VERIFIED_COMPLIANT" : latest.status) as InspectionStatus,
         createdAt: latest.createdAt.toISOString(),
@@ -209,24 +226,25 @@ export async function listJitInspectableBusinessesPaginated(options?: {
   page?: number | string;
   pageSize?: number | string;
 }): Promise<PaginatedResult<JitInspectableBusinessRow>> {
-  const locationResult = await listActivePermittedBusinessLocationsPaginated(
-    { search: options?.search, barangay: options?.barangay },
-    options
-  );
+  const { page, pageSize, skip, take } = resolvePagination(options);
 
-  const allRecords = await attachLatestInspections(locationResult.records);
+  const locations = await listActivePermittedBusinessLocations({
+    search: options?.search,
+    barangay: options?.barangay,
+  });
+
+  const allRecords = await attachLatestInspections(locations);
 
   // Exclude businesses whose latest inspection is REVOKED -- they cannot be
   // inspected again and must not appear in the inspection queue.
-  const records = allRecords.filter(
+  const unrevoked = allRecords.filter(
     (row) => row.latestInspection?.status !== "REVOKED"
   );
 
-  return {
-    ...locationResult,
-    records,
-    totalCount: records.length,
-  };
+  const totalCount = unrevoked.length;
+  const records = unrevoked.slice(skip, skip + take);
+
+  return buildPaginatedResult(records, totalCount, page, pageSize);
 }
 
 export async function createJitInspection(

@@ -72,6 +72,8 @@ export function FormField({
   hint,
   error,
   required,
+  badge,
+  className,
   children,
 }: {
   label: string;
@@ -79,6 +81,8 @@ export function FormField({
   hint?: string;
   error?: string;
   required?: boolean;
+  badge?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   const generatedId = useId();
@@ -97,15 +101,18 @@ export function FormField({
   });
 
   return (
-    <div className="block space-y-1.5">
-      <label
-        id={labelId}
-        className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--foreground)]"
-        htmlFor={fieldId}
-      >
-        {label}
-        {required ? <span className="text-[var(--danger)]">*</span> : null}
-      </label>
+    <div className={`flex flex-col space-y-1.5 ${className ?? ""}`.trim()}>
+      <div className="flex min-h-[1.375rem] items-center justify-between gap-2">
+        <label
+          id={labelId}
+          className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--foreground)]"
+          htmlFor={fieldId}
+        >
+          {label}
+          {required ? <span className="text-[var(--danger)]">*</span> : null}
+        </label>
+        {badge ? <div className="shrink-0">{badge}</div> : null}
+      </div>
       <div>{enhancedChildren}</div>
       {error ? (
         <p id={errorId} className="ui-inline-error" role="alert">

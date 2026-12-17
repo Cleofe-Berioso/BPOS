@@ -5,7 +5,6 @@ import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
 import { RoleBadge } from "@/components/ui/role-badge";
 import { actionButtonStyles } from "@/components/ui/action-button";
-import { DashboardQueueCard } from "@/components/ui/dashboard-queue-card";
 import { DashboardPieChart } from "@/components/ui/dashboard-pie-chart";
 import { DashboardBarChart } from "@/components/ui/dashboard-bar-chart";
 import { DashboardLineChart } from "@/components/ui/dashboard-line-chart";
@@ -31,43 +30,6 @@ export default async function DepartmentHeadDashboardPage() {
         badge={<RoleBadge roleType="VIEW_ONLY" label="Read-only Dashboard" />}
         showHeroWatermark
       />
-
-      <SectionCard title="Action Required Now" description="Priority queues needing Department Head attention.">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <DashboardQueueCard
-            title="Application Approvals"
-            description="BPLO-approved applications awaiting decision."
-            count={summary.pendingApplicationApprovals}
-            href="/department-head/application-approval"
-            tone="info"
-            icon={<ClipboardCheck className="h-4 w-4" />}
-          />
-          <DashboardQueueCard
-            title="Revocation Recommendations"
-            description="Cases ready for Department Head revocation decision."
-            count={summary.revocationRecommendations}
-            href="/department-head/permit-to-revoke"
-            tone="warning"
-            icon={<AlertCircle className="h-4 w-4" />}
-          />
-          <DashboardQueueCard
-            title="Flagged Cases"
-            description="Non-compliant cases awaiting revocation decision."
-            count={summary.pendingFlaggedCases}
-            href="/department-head/permit-to-revoke"
-            tone="danger"
-            icon={<ShieldAlert className="h-4 w-4" />}
-          />
-          <DashboardQueueCard
-            title="Restrictions List"
-            description="Businesses under active restriction."
-            count={summary.businessesUnderRestriction}
-            href="/department-head/revoke-permit-list"
-            tone="success"
-            icon={<ShieldX className="h-4 w-4" />}
-          />
-        </div>
-      </SectionCard>
 
       <SectionCard title="Key Metrics" description="Current Department Head decision and review workload.">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -98,13 +60,15 @@ export default async function DepartmentHeadDashboardPage() {
               tone="red"
             />
           </Link>
-          <StatCard
-            title="Revocation Recommendations"
-            value={summary.revocationRecommendations.toLocaleString("en-PH")}
-            subtitle="Ready for Department Head decision"
-            icon={<AlertCircle className="h-5 w-5" />}
-            tone="blue"
-          />
+          <Link href="/department-head/permit-to-revoke" className="block">
+            <StatCard
+              title="Revocation Recommendations"
+              value={summary.revocationRecommendations.toLocaleString("en-PH")}
+              subtitle="Flagged cases with Severe category"
+              icon={<AlertCircle className="h-5 w-5" />}
+              tone="blue"
+            />
+          </Link>
         </div>
       </SectionCard>
 

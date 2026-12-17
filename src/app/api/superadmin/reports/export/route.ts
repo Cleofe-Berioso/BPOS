@@ -28,7 +28,7 @@ import { buildCsvContent, escapeCsvCell, type CsvColumn } from "@/lib/csv-export
 
 function todayDateString(): string {
   const d = new Date();
-  return d.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(d);
 }
 
 export async function GET(request: NextRequest) {
@@ -287,7 +287,7 @@ export async function GET(request: NextRequest) {
           `"Non-Compliant Inspections",${summary.nonCompliantInspections},"Inspections flagged for violations or corrections"`,
           `"Pending Inspection Reviews",${summary.pendingInspectionReview},"Inspections awaiting Department Head action"`,
           `"Verified Payments Count",${summary.verifiedPayments},"Validated payments with verified Official Receipt proof"`,
-          `"Total Verified Revenue",${escapeCsvCell(formatReportCurrency(summary.verifiedPaymentAmount))},"Total verified fees collected by treasury"`,
+          `"Projected Assessment Amount",${escapeCsvCell(formatReportCurrency(summary.verifiedPaymentAmount))},""`,
           `"New User Accounts Created",${summary.newUsers},"New applicant accounts registered during this month"`,
           `"BPLO Administrative Actions",${summary.bploActions},"Document approvals, verifications, and status changes by staff"`,
           `"Audit Trail Events Recorded",${summary.auditEvents},"System accountability entries logged across all modules"`,

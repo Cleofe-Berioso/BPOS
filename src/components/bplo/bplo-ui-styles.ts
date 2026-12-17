@@ -1,6 +1,6 @@
 /** Shared BPLO portal presentational classes (Batch 8D). */
 
-export const bploFormControlClass = "w-full text-sm";
+export const bploFormControlClass = "w-full px-3.5 py-2.5 text-sm";
 
 export const bploSummaryTileClass =
   "rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--muted-surface)] p-3.5 sm:p-4";

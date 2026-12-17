@@ -3,13 +3,13 @@ import { validateBatchFeeItems } from "@/lib/superadmin-settings-policies";
 
 describe("WB-FEE-BATCH — Default Size Mode fee batch validation", () => {
   const sampleRequiredClassifications = [
-    "Micro (no workers)",
-    "Micro (1–5)",
-    "Cottage (6–10)",
-    "Small (11–50)",
-    "Medium (51–99)",
-    "Large (100–150)",
-    "Large (200+)",
+    "Micro Industries",
+    "Cottage Industries A",
+    "Cottage Industries B",
+    "Small-Scale Industries A",
+    "Small-Scale Industries B",
+    "Medium-Scale Industries",
+    "Large-Scale Industries",
   ];
 
   it("WB-FEE-01: Rejects empty or invalid batch arrays", () => {
@@ -85,7 +85,7 @@ describe("WB-FEE-BATCH — Default Size Mode fee batch validation", () => {
     const res = validateBatchFeeItems(incompleteItems, sampleRequiredClassifications);
     expect(res.ok).toBe(false);
     if (res.ok === false) {
-      expect(res.error).toMatch(/Fee is required for size classification "Large \(200\+\)"/i);
+      expect(res.error).toMatch(/Fee is required for size classification "Large-Scale Industries"/i);
     }
   });
 
@@ -100,11 +100,11 @@ describe("WB-FEE-BATCH — Default Size Mode fee batch validation", () => {
     if (res.ok === true) {
       expect(res.value).toHaveLength(sampleRequiredClassifications.length);
       expect(res.value[0]).toEqual({
-        classification: "Micro (no workers)",
+        classification: "Micro Industries",
         amount: 500,
       });
       expect(res.value[6]).toEqual({
-        classification: "Large (200+)",
+        classification: "Large-Scale Industries",
         amount: 3500,
       });
     }

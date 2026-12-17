@@ -147,6 +147,7 @@ export function BploReviewActions({
             aria-label="Remarks"
             className={bploFormControlClass}
             rows={3}
+            maxLength={500}
             value={remarks}
             onChange={(event) => setRemarks(event.target.value)}
             placeholder="Required for return and reject actions. Saved into application history."

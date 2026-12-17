@@ -13,6 +13,7 @@ export interface ReleaseSmsPayload {
   businessName: string;
   status: ReleaseSmsStatus;
   toPhone: string | null;
+  releaseDate?: Date | string | null;
 }
 
 export interface SmsSendResult {
@@ -44,17 +45,26 @@ function trimMessageForSms(text: string): string {
 
 /** Pure SMS body builder for FOR_RELEASE permit/certificate notices (unit-testable). */
 export function buildReleaseSmsMessage(input: {
-  applicantName: string;
-  businessName: string;
   applicationNumber: string;
-  status: ReleaseSmsStatus;
+  releaseDate?: Date | string | null;
 }): string {
-  const instruction =
-    "Please prepare a valid ID and wait for BPLO release instructions.";
+  let dateStr = "today";
+  if (input.releaseDate) {
+    try {
+      const d = new Date(input.releaseDate);
+      if (!isNaN(d.getTime())) {
+        dateStr = d.toLocaleString("en-PH", {
+          timeZone: "Asia/Manila",
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        });
+      }
+    } catch {}
+  }
 
   return trimMessageForSms(
-    `Hello ${shortName(input.applicantName)}. BPOS update: ${input.businessName} ` +
-      `(Ref ${input.applicationNumber}) is now ${input.status}. ${instruction}`
+    `Your Application ${input.applicationNumber} has been approved and is ready for release. You can claim your permit/certificate starting ${dateStr} at the BPLO Office.`
   );
 }
 
@@ -146,6 +156,81 @@ async function sendViaTwilio(to: string, body: string): Promise<{ ok: boolean; s
   }
 }
 
+/**
+ * Normalizes a Philippine mobile number for Semaphore API.
+ * Semaphore requires 11 digits (09XXXXXXXXX) or national format (639XXXXXXXXX) without '+'.
+ */
+export function formatPhMobileForSemaphore(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("639") && digits.length === 12) {
+    return `0${digits.slice(2)}`;
+  }
+  if (digits.startsWith("9") && digits.length === 10) {
+    return `0${digits}`;
+  }
+  return digits || phone.trim();
+}
+
+/**
+ * Extracts descriptive error messages from Semaphore responses.
+ * Semaphore error payloads can be:
+ * - Array of field errors: [{"senderName": "The senderName supplied is not valid"}]
+ * - Array with message: [{"message": "..."}]
+ * - Object with validation errors: {"number": ["The number format is invalid."]}
+ * - Plain text string: "Too Many Attempts."
+ */
+export function extractSemaphoreErrorDetails(
+  status: number,
+  rawBody: string,
+  json: unknown
+): string {
+  if (Array.isArray(json) && json.length > 0) {
+    const errorMessages: string[] = [];
+    for (const item of json) {
+      if (typeof item === "string" && item.trim()) {
+        errorMessages.push(item.trim());
+      } else if (item && typeof item === "object") {
+        if ("message" in item && typeof (item as any).message === "string" && (item as any).message.trim()) {
+          errorMessages.push((item as any).message.trim());
+        } else {
+          for (const [key, val] of Object.entries(item)) {
+            const valStr = Array.isArray(val) ? val.join("; ") : String(val);
+            errorMessages.push(`${key}: ${valStr}`);
+          }
+        }
+      }
+    }
+    if (errorMessages.length > 0) {
+      return errorMessages.join(" | ");
+    }
+  }
+
+  if (json && typeof json === "object" && !Array.isArray(json)) {
+    const obj = json as Record<string, unknown>;
+    if (typeof obj.message === "string" && obj.message.trim()) {
+      return obj.message.trim();
+    }
+    if (typeof obj.error === "string" && obj.error.trim()) {
+      return obj.error.trim();
+    }
+    const entries = Object.entries(obj);
+    if (entries.length > 0) {
+      return entries
+        .map(([key, val]) => `${key}: ${Array.isArray(val) ? val.join("; ") : String(val)}`)
+        .join(" | ");
+    }
+  }
+
+  if (rawBody && rawBody.trim()) {
+    const sanitized = rawBody.replace(/<[^>]*>?/gm, "").trim();
+    if (sanitized.length > 0) {
+      return sanitized.length > 300 ? `${sanitized.slice(0, 297)}...` : sanitized;
+    }
+  }
+
+  return `HTTP ${status}`;
+}
+
 async function sendViaSemaphore(
   to: string,
   body: string
@@ -158,9 +243,11 @@ async function sendViaSemaphore(
     return { ok: false, reason: "Missing SEMAPHORE_API_KEY" };
   }
 
+  const formattedRecipient = formatPhMobileForSemaphore(to);
+
   const form = new URLSearchParams();
   form.set("apikey", apiKey);
-  form.set("number", to);
+  form.set("number", formattedRecipient);
   form.set("message", body);
   if (sender) {
     form.set("sendername", sender);
@@ -175,27 +262,63 @@ async function sendViaSemaphore(
       body: form,
     });
 
-    const json = (await response.json().catch(() => null)) as
-      | Array<{ message_id?: number | string; message?: string }>
-      | { message?: string }
-      | null;
+    const rawBody = await response.text();
+    let json: unknown = null;
+    try {
+      json = JSON.parse(rawBody);
+    } catch {
+      // Non-JSON response
+    }
 
     if (!response.ok) {
-      const reason =
-        (Array.isArray(json) ? json[0]?.message : json?.message) || `HTTP ${response.status}`;
+      const reason = extractSemaphoreErrorDetails(response.status, rawBody, json);
+      console.error("[SMS][Semaphore] Request failed:", {
+        status: response.status,
+        recipient: formattedRecipient,
+        senderName: sender || "(none)",
+        rawBody,
+        reason,
+      });
       return { ok: false, reason };
     }
 
-    const messageId =
-      Array.isArray(json) && json[0]?.message_id != null
-        ? String(json[0].message_id)
-        : undefined;
+    // Check if 200 response contains validation errors instead of message objects
+    if (json && typeof json === "object" && !Array.isArray(json)) {
+      const reason = extractSemaphoreErrorDetails(response.status, rawBody, json);
+      console.error("[SMS][Semaphore] Validation error in 200 response:", {
+        recipient: formattedRecipient,
+        rawBody,
+        reason,
+      });
+      return { ok: false, reason };
+    }
+
+    const firstMsg = Array.isArray(json) && json.length > 0 ? (json[0] as Record<string, unknown>) : null;
+    const messageId = firstMsg?.message_id != null ? String(firstMsg.message_id) : undefined;
+
+    if (!messageId && (!Array.isArray(json) || json.length === 0)) {
+      const reason = extractSemaphoreErrorDetails(response.status, rawBody, json);
+      console.error("[SMS][Semaphore] Missing message_id in response:", {
+        recipient: formattedRecipient,
+        rawBody,
+        reason,
+      });
+      return { ok: false, reason };
+    }
+
+    console.info("[SMS][Semaphore] Message queued successfully:", {
+      recipient: formattedRecipient,
+      messageId,
+      senderName: sender || "(default)",
+    });
 
     return { ok: true, messageId };
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown Semaphore error";
+    console.error("[SMS][Semaphore] Network/transport error:", error);
     return {
       ok: false,
-      reason: error instanceof Error ? error.message : "Unknown Semaphore error",
+      reason: message,
     };
   }
 }
@@ -235,10 +358,8 @@ export async function sendReleaseStatusSms(payload: ReleaseSmsPayload): Promise<
   const phoneForLog = normalizedPhone ?? payload.toPhone?.trim() ?? null;
   const provider = resolveSmsProvider();
   const body = buildReleaseSmsMessage({
-    applicantName: payload.applicantName,
-    businessName: payload.businessName,
     applicationNumber: payload.applicationNumber,
-    status: payload.status,
+    releaseDate: payload.releaseDate,
   });
 
   if (!isSmsEnabled()) {

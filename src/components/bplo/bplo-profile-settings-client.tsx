@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Fingerprint, Loader2, Mail, Shield, UserCircle2 } from "lucide-react";
 import { AccountDetailsPanel } from "@/components/ui/account-details-panel";
+import { FormField } from "@/components/ui/form-field";
 import { SectionCard } from "@/components/ui/section-card";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import { bploFormControlClass } from "@/components/bplo/bplo-ui-styles";
@@ -200,7 +201,7 @@ export function BploProfileSettingsClient({ initialProfile }: { initialProfile: 
               accept={PROFILE_IMAGE_FILE_INPUT_ACCEPT}
               aria-label="Upload profile picture"
               onChange={(event) => onSelectImage(event.currentTarget.files?.[0] ?? null)}
-              className={`block w-full max-w-md rounded-xl border border-[var(--border-color)] bg-[var(--surface)] px-3 py-2 text-sm ${bploFormControlClass}`}
+              className={`block w-full max-w-md rounded-xl border border-[var(--border-color)] bg-[var(--surface)] px-3.5 py-2.5 text-sm ${bploFormControlClass}`}
             />
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -255,49 +256,53 @@ export function BploProfileSettingsClient({ initialProfile }: { initialProfile: 
       </SectionCard>
 
       <SectionCard title="Name Setup" description="Set your personal BPLO display name.">
-        <form className="space-y-3" onSubmit={saveProfileName}>
-          <div className="grid gap-3 md:grid-cols-2">
-            <label className="space-y-1 text-sm text-[var(--ink-muted)]">
-              <span className="font-medium">First Name</span>
+        <form className="space-y-4" onSubmit={saveProfileName}>
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            <FormField label="First Name" htmlFor="bplo-first-name" required>
               <input
+                id="bplo-first-name"
                 value={form.firstName}
                 maxLength={50}
                 onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))}
                 required
-                className={`w-full rounded-xl border border-[var(--border-color)] px-3 py-2 ${bploFormControlClass}`}
+                placeholder="First name"
+                className={`rounded-xl border border-[var(--border-color)] bg-[var(--surface)] ${bploFormControlClass}`}
               />
-            </label>
+            </FormField>
 
-            <label className="space-y-1 text-sm text-[var(--ink-muted)]">
-              <span className="font-medium">Last Name</span>
+            <FormField label="Middle Name" htmlFor="bplo-middle-name">
               <input
+                id="bplo-middle-name"
+                value={form.middleName}
+                maxLength={50}
+                onChange={(event) => setForm((current) => ({ ...current, middleName: event.target.value }))}
+                placeholder="Optional"
+                className={`rounded-xl border border-[var(--border-color)] bg-[var(--surface)] ${bploFormControlClass}`}
+              />
+            </FormField>
+
+            <FormField label="Last Name" htmlFor="bplo-last-name" required>
+              <input
+                id="bplo-last-name"
                 value={form.lastName}
                 maxLength={50}
                 onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))}
                 required
-                className={`w-full rounded-xl border border-[var(--border-color)] px-3 py-2 ${bploFormControlClass}`}
+                placeholder="Last name"
+                className={`rounded-xl border border-[var(--border-color)] bg-[var(--surface)] ${bploFormControlClass}`}
               />
-            </label>
+            </FormField>
 
-            <label className="space-y-1 text-sm text-[var(--ink-muted)]">
-              <span className="font-medium">Middle Name</span>
+            <FormField label="Suffix" htmlFor="bplo-suffix">
               <input
-                value={form.middleName}
-                maxLength={50}
-                onChange={(event) => setForm((current) => ({ ...current, middleName: event.target.value }))}
-                className={`w-full rounded-xl border border-[var(--border-color)] px-3 py-2 ${bploFormControlClass}`}
-              />
-            </label>
-
-            <label className="space-y-1 text-sm text-[var(--ink-muted)]">
-              <span className="font-medium">Suffix</span>
-              <input
+                id="bplo-suffix"
                 value={form.suffix}
                 maxLength={10}
                 onChange={(event) => setForm((current) => ({ ...current, suffix: event.target.value }))}
-                className={`w-full rounded-xl border border-[var(--border-color)] px-3 py-2 ${bploFormControlClass}`}
+                placeholder="Jr. / Sr. / III"
+                className={`rounded-xl border border-[var(--border-color)] bg-[var(--surface)] ${bploFormControlClass}`}
               />
-            </label>
+            </FormField>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

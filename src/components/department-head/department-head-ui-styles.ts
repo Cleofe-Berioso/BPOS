@@ -1,6 +1,6 @@
 /** Shared Department Head portal presentational classes (Batch 8E). */
 
-export const dhFormControlClass = "w-full text-sm";
+export const dhFormControlClass = "w-full px-3.5 py-2.5 text-sm";
 
 export const dhSummaryTileClass =
   "rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--muted-surface)] p-2.5 sm:p-3";

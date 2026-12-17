@@ -63,7 +63,6 @@ export default async function BploDashboard() {
   ];
 
   const pipelineRows = [
-    { status: "Draft" as const, value: "N/A" },
     { status: "Submitted" as const, value: summary.submittedApplications },
     { status: "Under Review" as const, value: summary.underReview },
     { status: "Assessed" as const, value: summary.assessedApplications },
@@ -116,7 +115,7 @@ export default async function BploDashboard() {
             value={String(
               summary.returnedForCorrection +
                 summary.submittedApplications +
-                summary.approvedForPayment +
+                summary.pendingPaymentVerification +
                 summary.forRelease
             )}
             subtitle="Returned, submitted, payment, and release queues"
@@ -132,11 +131,13 @@ export default async function BploDashboard() {
         <p className="ui-caption mb-2">
           Returned for Correction is tracked separately in Action Required Now.
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {pipelineRows.map((row) => (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          {pipelineRows.map((row, index) => (
             <div
               key={row.status}
-              className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--muted-surface)] px-3 py-2"
+              className={`flex items-center justify-between gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--muted-surface)] px-3 py-2 ${
+                index === pipelineRows.length - 1 ? "col-span-2 sm:col-span-2 xl:col-span-1" : ""
+              }`}
             >
               <StatusBadge status={row.status as any} />
               <p className="text-lg font-semibold tabular-nums text-[var(--foreground)]">

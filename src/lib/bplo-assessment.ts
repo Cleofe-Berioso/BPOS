@@ -207,13 +207,45 @@ function resolveHasTaxIncentives(formData: unknown): boolean {
 
 function toDateOnly(date: Date | null): string {
   if (!date) return "-";
-  return date.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(date);
 }
 
-async function generateAssessmentNumber(dbClient: any = prisma): Promise<string> {
+const ASSESSMENT_NUMBER_YEAR_SEQ_REGEX = /^TOP-(\d{4})-(\d+)$/;
+
+export async function generateAssessmentNumber(dbClient: any = prisma): Promise<string> {
   const year = new Date().getFullYear();
-  const count = await dbClient.feeAssessment.count();
-  return `TOP-${year}-${String(count + 1).padStart(5, "0")}`;
+  const prefix = `TOP-${year}-`;
+
+  const existing = await dbClient.feeAssessment.findMany({
+    where: {
+      assessmentNumber: {
+        startsWith: prefix,
+      },
+    },
+    select: { assessmentNumber: true },
+  });
+
+  let maxSeq = 0;
+  for (const row of existing) {
+    const match = ASSESSMENT_NUMBER_YEAR_SEQ_REGEX.exec(row.assessmentNumber ?? "");
+    if (match && parseInt(match[1], 10) === year) {
+      const seq = parseInt(match[2], 10);
+      if (seq > maxSeq) maxSeq = seq;
+    }
+  }
+
+  let nextSeq = Math.max(maxSeq + 1, existing.length + 1);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = `TOP-${year}-${String(nextSeq).padStart(5, "0")}`;
+    const dup = await dbClient.feeAssessment.findFirst({
+      where: { assessmentNumber: candidate },
+      select: { feeAssessmentId: true },
+    });
+    if (!dup) return candidate;
+    nextSeq++;
+  }
+
+  throw new Error("Unable to generate unique assessment number");
 }
 
 function toAssessmentLineItem(row: any): AssessmentLineItem {
@@ -665,6 +697,7 @@ export async function listAssessmentFeeApplications(): Promise<AssessmentFeeRow[
 export async function listAssessmentFeeApplicationsPaginated(options?: {
   page?: number | string;
   pageSize?: number | string;
+  search?: string;
 }): Promise<PaginatedResult<AssessmentFeeRow>> {
   const { page, pageSize, skip, take } = resolvePagination(options);
   const where = {
@@ -710,7 +743,24 @@ export async function listAssessmentFeeApplicationsPaginated(options?: {
     reassessmentRequested: Boolean(row.feeAssessment?.reassessmentRequestedAt),
   }));
 
-  return buildPaginatedResult(records, totalCount, page, pageSize);
+  return buildPaginatedResult(
+    options?.search?.trim()
+      ? records.filter((r) => {
+          const q = options.search!.trim().toLowerCase();
+          return (
+            r.applicationNumber.toLowerCase().includes(q) ||
+            r.businessName.toLowerCase().includes(q) ||
+            r.applicantName.toLowerCase().includes(q) ||
+            r.applicantEmail.toLowerCase().includes(q) ||
+            r.lineOfBusiness.toLowerCase().includes(q) ||
+            r.applicationType.toLowerCase().includes(q)
+          );
+        })
+      : records,
+    totalCount,
+    page,
+    pageSize
+  );
 }
 
 export async function getApplicationForAssessment(applicationId: string): Promise<AssessmentDetail | null> {

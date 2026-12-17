@@ -586,6 +586,17 @@ input, select, textarea {
   min-height: 2.75rem;
 }
 
+/* Default inner padding for text-like controls. Kept in @layer base so any
+   Tailwind padding utility (px-*, py-*, p-*) on a specific field still wins. */
+@layer base {
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]),
+  textarea,
+  select {
+    min-height: 2.75rem;
+    padding: 0.625rem 0.875rem;
+  }
+}
+
 input:focus, select:focus, textarea:focus {
   border-color: color-mix(in srgb, var(--primary) 55%, #ffffff 45%);
   box-shadow: 0 0 0 3px rgba(12, 92, 56, 0.1);
@@ -787,16 +798,19 @@ table tbody tr:hover {
     0 8px 28px rgba(10, 28, 14, 0.07);
 }
 
-.login-field {
+@layer base {
+  .login-field {
   min-height: 2.75rem;
   border: 1px solid #d1d5db;
+  padding: 0.6875rem 0.9375rem;
   border-radius: var(--radius-control);
   background: #ffffff;
   color: #1f2937;
   font-size: 0.9375rem;
   line-height: 1.4;
   -webkit-text-fill-color: #1f2937;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
 }
 
 .login-field::placeholder {

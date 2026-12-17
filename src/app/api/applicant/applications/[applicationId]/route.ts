@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { safeApiErrorMessage } from "@/lib/api-errors";
 import {
+  ApplicantEligibilityError,
   DuplicateBusinessIdentityError,
   getApplicantApplicationDetail,
   saveApplicantApplication,
@@ -140,6 +141,10 @@ export async function PATCH(req: Request, context: RouteContext) {
         },
         { status: 409 }
       );
+    }
+
+    if (error instanceof ApplicantEligibilityError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
 
     const message = error instanceof Error ? error.message : "";

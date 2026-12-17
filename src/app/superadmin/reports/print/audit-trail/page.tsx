@@ -76,6 +76,8 @@ export default async function AuditTrailReportPage({ searchParams }: PageProps) 
 
   const resetHref = "/superadmin/reports/print/audit-trail";
 
+  const allRows = rows as unknown as Record<string, unknown>[];
+
   return (
     <div className="report-print-container mx-auto max-w-[1200px] space-y-6 p-4 sm:p-8">
       <ReportPageHeader
@@ -180,12 +182,12 @@ export default async function AuditTrailReportPage({ searchParams }: PageProps) 
       </ReportSection>
 
       <ReportSection number={3} title="Summary Statistics" description="Coverage of actors, modules, and actions in this extract.">
-      <ReportSummaryCard
+      <ReportSummaryCard reportTitle={meta.title} reportPeriod={meta.dateRange}
         items={[
-          { label: "Total Entries", value: totalEntries, hint: "Audit events listed" },
-          { label: "Unique Actors", value: uniqueActors, hint: "Distinct user names" },
-          { label: "Modules Covered", value: uniqueModules, hint: "System areas touched" },
-          { label: "Distinct Actions", value: uniqueActions, hint: "Different action types" },
+          { label: "Total Entries", matchingRows: allRows, matchingColumns: COLUMNS, value: totalEntries, hint: "Audit events listed" },
+          { label: "Unique Actors", matchingRows: allRows, matchingColumns: COLUMNS, value: uniqueActors, hint: "Distinct user names" },
+          { label: "Modules Covered", matchingRows: allRows, matchingColumns: COLUMNS, value: uniqueModules, hint: "System areas touched" },
+          { label: "Distinct Actions", matchingRows: allRows, matchingColumns: COLUMNS, value: uniqueActions, hint: "Different action types" },
         ]}
       />
       </ReportSection>
@@ -196,7 +198,7 @@ export default async function AuditTrailReportPage({ searchParams }: PageProps) 
           description="No audit log entries found for the selected filters."
         />
       ) : (
-        <ReportTable
+        <ReportTable reportTitle={meta.title} reportPeriod={meta.dateRange}
           columns={COLUMNS}
           rows={(rows as unknown) as Record<string, unknown>[]}
         />

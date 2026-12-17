@@ -508,7 +508,10 @@ export function parseOptionalIntForDb(value: string | null | undefined): number 
 }
 
 export function parseOptionalDecimalForDb(value: string | null | undefined): string | null {
-  const raw = (value ?? "").trim().replace(/[,\s]/g, "");
+  const raw = (value ?? "")
+    .trim()
+    .replace(/^(?:PHP|Php|php|[₱P])\s*/i, "")
+    .replace(/[,\s]/g, "");
   if (!raw) return null;
   if (!/^\d+(\.\d+)?$/.test(raw)) return null;
   return raw;
@@ -562,6 +565,7 @@ export function validateTaxDeclarationNumberFormat(value: string | null | undefi
   if (!value || typeof value !== "string") return false;
   const trimmed = value.trim();
   if (!trimmed) return false;
+  if (trimmed.length > 100) return false;
   return TAX_DECLARATION_NUMBER_REGEX.test(trimmed);
 }
 
@@ -577,7 +581,23 @@ export function validatePropertyIdentificationNumberFormat(value: string | null 
   if (!value || typeof value !== "string") return false;
   const trimmed = value.trim();
   if (!trimmed) return false;
+  if (trimmed.length > 50) return false;
   return PROPERTY_IDENTIFICATION_NUMBER_REGEX.test(trimmed);
+}
+
+export function autoFormatPropertyIdentificationNumber(val: string): string {
+  if (!val) return "";
+  if (/[a-zA-Z]/.test(val)) return val.slice(0, 50);
+
+  const cleaned = val.replace(/\D/g, "").slice(0, 14);
+  let result = "";
+  for (let i = 0; i < cleaned.length; i++) {
+    if (i === 3 || i === 5 || i === 8 || i === 11) {
+      result += "-";
+    }
+    result += cleaned[i];
+  }
+  return result.slice(0, 50);
 }
 
 export function isCorporation(businessType: BusinessType): boolean {
@@ -814,6 +834,7 @@ export function normalizeBusinessInfo(input: BusinessInfo): BusinessInfo {
     maleEmployees: input.maleEmployees?.trim() ?? "",
     femaleEmployees: input.femaleEmployees?.trim() ?? "",
     employeesWithinMunicipality: input.employeesWithinMunicipality?.trim() ?? "",
+    employeesOutsideMunicipality: input.employeesOutsideMunicipality?.trim() ?? "",
     ...deliveryFields,
     isMarket: Boolean(input.isMarket),
     isAgriculture: Boolean(input.isAgriculture),

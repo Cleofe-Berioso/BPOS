@@ -109,6 +109,14 @@ export function parseCreateBploAccountInput(
   };
 }
 
+export type CreateJitAccountInput = CreateBploAccountInput;
+export type CreateJitAccountParsed = CreateBploAccountParsed;
+
+/**
+ * Validates IT Administrator "Create JIT account" request body (pure; no DB).
+ */
+export const parseCreateJitAccountInput = parseCreateBploAccountInput;
+
 /**
  * Validates BPLO self-profile name update (admin has no dedicated edit-BPLO API;
  * this is the update path for BPLO account fields).

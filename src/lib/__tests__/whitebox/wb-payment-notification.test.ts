@@ -94,12 +94,11 @@ describe("WB-PAY-NOTIF — payment reminder email template", () => {
     expect(html).toContain("Sariling Sikap Enterprise");
   });
 
-  it("WB-PAY-02 formats payment transaction details and peso currency", () => {
+  it("WB-PAY-02 formats payment transaction details", () => {
     const html = generatePaymentReminderEmailHtml(sampleInput);
 
     expect(html).toContain("OR-987654");
     expect(html).toContain("APP-2026-0042");
-    expect(html).toContain("3,500.50");
     expect(html).toContain("March 15, 2026");
     expect(html).toContain("Paid in full at Municipal Treasury.");
   });

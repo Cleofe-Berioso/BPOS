@@ -29,7 +29,16 @@ export function escapeCsvCell(value: unknown): string {
 
   if (value instanceof Date) {
     if (isNaN(value.getTime())) return "";
-    return value.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Manila",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(value).replace(",", "");
   }
 
   const str = String(value).trim();

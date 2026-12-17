@@ -58,7 +58,7 @@ export function buildApplicationReportNarrative(input: {
 export function buildRegistryReportNarrative(input: {
   total: number;
   activeCount: number;
-  inactiveCount: number;
+  inactiveCount?: number;
   closedCount: number;
   withPermit: number;
 }) {
@@ -75,7 +75,6 @@ export function buildRegistryReportNarrative(input: {
     ],
     bullets: [
       `${input.activeCount.toLocaleString("en-PH")} active (${reportPercentOf(input.activeCount, input.total)}) — expected to appear on maps, renewals, and inspection targets.`,
-      `${input.inactiveCount.toLocaleString("en-PH")} inactive (${reportPercentOf(input.inactiveCount, input.total)}) — may need BPLO confirmation before field action.`,
       `${input.closedCount.toLocaleString("en-PH")} closed (${reportPercentOf(input.closedCount, input.total)}) — should align with closure certificate history where applicable.`,
       `${input.withPermit.toLocaleString("en-PH")} records (${reportPercentOf(input.withPermit, input.total)}) still reference a released permit number.`,
     ],
@@ -110,7 +109,6 @@ export function buildInspectionReportNarrative(input: {
   total: number;
   totalCompliant: number;
   totalNonCompliant: number;
-  totalPendingReview: number;
   pendingVerification: number;
   dateRange: string;
 }) {
@@ -124,7 +122,6 @@ export function buildInspectionReportNarrative(input: {
   const bullets = [
     `${input.totalCompliant.toLocaleString("en-PH")} compliant (${reportPercentOf(input.totalCompliant, input.total)}).`,
     `${input.totalNonCompliant.toLocaleString("en-PH")} non-compliant (${reportPercentOf(input.totalNonCompliant, input.total)}).`,
-    `${input.totalPendingReview.toLocaleString("en-PH")} still pending BPLO review.`,
   ];
   if (input.pendingVerification > 0) {
     bullets.push(

@@ -171,7 +171,7 @@ describe("TC-CSV-REPORTS — CSV Utilities and Export Route", () => {
 
     it("formats Date objects cleanly", () => {
       const d = new Date("2026-01-15T08:30:00.000Z");
-      expect(escapeCsvCell(d)).toBe("2026-01-15 08:30:00");
+      expect(escapeCsvCell(d)).toBe("2026-01-15 16:30:00");
     });
   });
 

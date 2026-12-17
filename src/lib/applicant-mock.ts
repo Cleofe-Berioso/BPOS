@@ -58,6 +58,7 @@ export const defaultBusinessInfo: BusinessInfo = {
   maleEmployees: "",
   femaleEmployees: "",
   employeesWithinMunicipality: "",
+  employeesOutsideMunicipality: "",
   deliveryVehicles: "",
   deliveryVanTruck: "",
   deliveryMotorcycle: "",

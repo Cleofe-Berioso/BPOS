@@ -18,6 +18,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { SectionCard } from "@/components/ui/section-card";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 import { DEFAULT_PAGE_SIZE, type PaginationPageSize } from "@/lib/pagination";
 
 type PermitToRevokeRow = {
@@ -153,6 +154,25 @@ export function PermitToRevokeClient() {
   const [pageSize, setPageSize] = useState<PaginationPageSize>(DEFAULT_PAGE_SIZE);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter((row) =>
+      [
+        row.applicationNumber,
+        row.businessName,
+        row.tradeName,
+        row.ownerName,
+        row.applicantName,
+        row.inspectorName,
+        row.violationSeverity,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query))
+    );
+  }, [rows, searchQuery]);
 
   const selected = useMemo(
     () => rows.find((row) => row.inspectionId === selectedId) ?? null,
@@ -295,10 +315,33 @@ export function PermitToRevokeClient() {
       <SectionCard
         fill
         title="Flagged Cases"
-        description="Ready for revocation decision"
+        description={
+          searchQuery.trim()
+            ? `${filteredRows.length} of ${rows.length} shown • Ready for revocation decision`
+            : "Ready for revocation decision"
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
-        {loading ? (
+          <div className="mb-2.5 flex items-center gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search application #, business, owner, inspector, severity…"
+              aria-label="Search revocation queue"
+              className={`flex-1 ${dhFormControlClass}`}
+            />
+            {searchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+          {loading ? (
           <LoadingState message="Loading revocation queue…" compact />
         ) : rows.length === 0 ? (
           <div className={dhPanelClass}>
@@ -306,7 +349,10 @@ export function PermitToRevokeClient() {
           </div>
         ) : (
           <div className="space-y-2">
-            {rows.map((row) => {
+            {filteredRows.length === 0 ? (
+              <div className={dhPanelClass}>No flagged cases match your search.</div>
+            ) : (
+              filteredRows.map((row) => {
               const active = selectedId === row.inspectionId;
               return (
                 <button
@@ -324,7 +370,7 @@ export function PermitToRevokeClient() {
                   <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-[var(--warning)]">{row.inspectionStatus}</p>
                 </button>
               );
-            })}
+            }))}
           </div>
         )}
         <div className="mt-3">
@@ -351,6 +397,73 @@ export function PermitToRevokeClient() {
         fill
         title="Flagged Case Decision"
         description={selected ? `${selected.applicationNumber} • ${selected.businessName}` : "Select a flagged case."}
+        action={
+          selected ? (
+            <ProcessDocumentPrintTrigger
+              buttonLabel="Print Revocation Review"
+              documentTitle="NOTICE OF VIOLATION & PERMIT REVOCATION REVIEW"
+              officeName="Office of the Department Head — BPLO"
+              subtitle={`${selected.businessName}${selected.tradeName ? ` / ${selected.tradeName}` : ""}`}
+              referenceNumber={selected.applicationNumber}
+              statusLabel={selected.inspectionStatus}
+              sections={[
+                {
+                  title: "Business & Permit Details",
+                  fields: [
+                    { label: "Application Number", value: selected.applicationNumber },
+                    { label: "Permit Number", value: selected.permitOrCertificateNumber ?? "N/A" },
+                    { label: "Business Name", value: selected.businessName },
+                    { label: "Trade Name", value: selected.tradeName ?? "-" },
+                    { label: "Owner / Applicant", value: `${selected.ownerName} / ${selected.applicantName}` },
+                    { label: "Business Type", value: selected.businessType },
+                    { label: "Line of Business", value: selected.lineOfBusiness },
+                    { label: "Business Address", value: selected.businessAddress },
+                  ],
+                },
+                {
+                  title: "Inspection & Escalation Details",
+                  fields: [
+                    { label: "JIT Inspection Date", value: formatDateTime(selected.inspectionDate) },
+                    { label: "JIT Inspector", value: selected.inspectorName },
+                    { label: "Date Verified", value: selected.verifiedAt ? formatDateTime(selected.verifiedAt) : "Not available" },
+                    { label: "Verified By", value: selected.verifiedBy ?? "Not available" },
+                    { label: "Violation Severity", value: formatSeverityLabel(selected.violationSeverity) },
+                    { label: "Current Inspection Status", value: selected.inspectionStatus },
+                  ],
+                },
+              ]}
+              tableSection={
+                selected.history && selected.history.length > 0
+                  ? {
+                      title: "Case Audit Timeline",
+                      headers: ["Date & Time", "Transition", "Actor", "Remarks"],
+                      rows: selected.history.map((item) => [
+                        formatDateTime(item.createdAt),
+                        `${item.fromStatus ? `${item.fromStatus} -> ` : ""}${item.toStatus}`,
+                        item.actorName ?? item.actorRole ?? "System",
+                        item.remarks ?? "-",
+                      ]),
+                    }
+                  : undefined
+              }
+              narrativeSections={[
+                {
+                  title: "JIT Comment & Decision Remarks",
+                  content: [
+                    `JIT Inspector Comment: ${selected.inspectorComment ?? "No comment provided."}`,
+                    remarks.trim() ? `Department Head Remarks: ${remarks.trim()}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+                },
+              ]}
+              signatories={[
+                { label: "Reviewed By", name: selected.verifiedBy ?? undefined, role: "Verification Officer" },
+                { label: "Decision By", role: "Department Head — BPLO" },
+              ]}
+            />
+          ) : undefined
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
         {!selected ? (
@@ -534,6 +647,7 @@ export function PermitToRevokeClient() {
                 id="revocation-remarks"
                 className={dhFormControlClass}
                 rows={3}
+                maxLength={500}
                 value={remarks}
                 onChange={(event) => setRemarks(event.target.value)}
                 placeholder="Enter decision remarks"

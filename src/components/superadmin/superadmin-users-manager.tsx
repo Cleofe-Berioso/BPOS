@@ -44,6 +44,7 @@ type UserSummary = {
   totalUsers: number;
   applicants: number;
   bploAccounts: number;
+  jitInspectors: number;
   superAdmins: number;
   activeUsers: number;
   disabledUsers: number;
@@ -55,13 +56,14 @@ const EMPTY_SUMMARY: UserSummary = {
   totalUsers: 0,
   applicants: 0,
   bploAccounts: 0,
+  jitInspectors: 0,
   superAdmins: 0,
   activeUsers: 0,
   disabledUsers: 0,
 };
 
 function formatDate(value: string): string {
-  return new Date(value).toLocaleString("en-PH");
+  return new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
 }
 
 function getInitials(name: string): string {
@@ -114,6 +116,7 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
     lastName: "",
     suffix: "",
     email: "",
+    role: "BPLO" as "BPLO" | "JIT",
     password: "",
     confirmPassword: "",
   });
@@ -218,8 +221,11 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
     e.preventDefault();
     setFlash(null);
 
+    const isJit = createForm.role === "JIT";
+    const endpoint = isJit ? "/api/superadmin/users/jit" : "/api/superadmin/users/bplo";
+
     try {
-      const res = await fetch("/api/superadmin/users/bplo", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(createForm),
@@ -227,7 +233,10 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
 
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setFlash({ type: "danger", message: json.error ?? "Failed to create BPLO account." });
+        setFlash({
+          type: "danger",
+          message: json.error ?? (isJit ? "Failed to create JIT account." : "Failed to create BPLO account."),
+        });
         return;
       }
 
@@ -238,13 +247,20 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
         lastName: "",
         suffix: "",
         email: "",
+        role: "BPLO",
         password: "",
         confirmPassword: "",
       });
-      setFlash({ type: "success", message: "BPLO account created successfully." });
+      setFlash({
+        type: "success",
+        message: isJit ? "JIT account created successfully." : "BPLO account created successfully.",
+      });
       await loadUsers();
     } catch {
-      setFlash({ type: "danger", message: "Failed to create BPLO account." });
+      setFlash({
+        type: "danger",
+        message: isJit ? "Failed to create JIT account." : "Failed to create BPLO account.",
+      });
     }
   }
 
@@ -333,22 +349,38 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
         description="Manage controlled system accounts and monitor registered applicants."
         badge={<RoleBadge roleType="VIEW_ONLY" label="Controlled Accounts" />}
         actions={
-          <button
-            type="button"
-            onClick={() => setShowCreateBplo(true)}
-            className={actionButtonStyles("primary", "sm")}
-          >
-            Create BPLO Account
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCreateForm((prev) => ({ ...prev, role: "JIT" }));
+                setShowCreateBplo(true);
+              }}
+              className={actionButtonStyles("primary", "sm")}
+            >
+              Create JIT Account
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCreateForm((prev) => ({ ...prev, role: "BPLO" }));
+                setShowCreateBplo(true);
+              }}
+              className={actionButtonStyles("secondary", "sm")}
+            >
+              Create BPLO Account
+            </button>
+          </div>
         }
       />
 
       {flash ? <InfoBanner title={flash.message} variant={flashVariant} /> : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard title="Total Users" value={summary.totalUsers.toLocaleString("en-PH")} subtitle="All registered accounts" tone="slate" />
         <StatCard title="Applicants" value={summary.applicants.toLocaleString("en-PH")} subtitle="Public applicant accounts" tone="green" />
         <StatCard title="BPLO Accounts" value={summary.bploAccounts.toLocaleString("en-PH")} subtitle="Controlled operations users" tone="blue" />
+        <StatCard title="JIT Accounts" value={(summary.jitInspectors ?? 0).toLocaleString("en-PH")} subtitle="Controlled field inspectors" tone="amber" />
         <StatCard title="IT Administrators" value={summary.superAdmins.toLocaleString("en-PH")} subtitle="Controlled oversight users" tone="slate" />
         <StatCard
           title="Active / Disabled"
@@ -503,7 +535,7 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
                                   setDisableReason("");
                                 }}
                               >
-                                Disable
+                                {user.role === "JIT" ? "Disable JIT" : "Disable"}
                               </button>
                             ) : (
                               <button
@@ -603,7 +635,7 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
                               setDisableReason("");
                             }}
                           >
-                            Disable
+                            {user.role === "JIT" ? "Disable JIT" : "Disable"}
                           </button>
                         ) : (
                           <button
@@ -656,8 +688,12 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
 
       <Modal
         open={showCreateBplo}
-        title="Create BPLO Account"
-        description="Role is fixed to BPLO for controlled account provisioning."
+        title={createForm.role === "JIT" ? "Create JIT Account" : "Create BPLO Account"}
+        description={
+          createForm.role === "JIT"
+            ? "Provision a controlled JIT Field Inspector account for inspection and notice traceability."
+            : "Provision a controlled BPLO Official account for permit operations."
+        }
         onClose={() => setShowCreateBplo(false)}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
@@ -668,137 +704,174 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
             >
               Cancel
             </button>
-            <button type="submit" form={createBploFormId} className={actionButtonStyles("primary", "sm")}>Create BPLO Account</button>
+            <button type="submit" form={createBploFormId} className={actionButtonStyles("primary", "sm")}>
+              {createForm.role === "JIT" ? "Create JIT Account" : "Create BPLO Account"}
+            </button>
           </div>
         }
       >
-        <form id={createBploFormId} className="space-y-3" onSubmit={submitCreateBplo}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-first-name">First Name</label>
-              <input
-                id="create-bplo-first-name"
-                maxLength={50}
-                value={createForm.firstName}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    firstName: autoCapitalizeWords(e.target.value),
-                  }))
-                }
-                required
-                autoCapitalize="words"
-                className={superadminFormControlClass}
-              />
+        <form id={createBploFormId} className="space-y-4" onSubmit={submitCreateBplo}>
+          <div className="space-y-3">
+            <div className="border-b border-[var(--border-color)] pb-1.5">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Personal Information
+              </h4>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-last-name">Last Name</label>
-              <input
-                id="create-bplo-last-name"
-                maxLength={50}
-                value={createForm.lastName}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    lastName: autoCapitalizeWords(e.target.value),
-                  }))
-                }
-                required
-                autoCapitalize="words"
-                className={superadminFormControlClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-middle-name">Middle Name (optional)</label>
-              <input
-                id="create-bplo-middle-name"
-                maxLength={50}
-                value={createForm.middleName}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    middleName: autoCapitalizeWords(e.target.value),
-                  }))
-                }
-                autoCapitalize="words"
-                className={superadminFormControlClass}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-suffix">Suffix (optional)</label>
-              <input
-                id="create-bplo-suffix"
-                maxLength={10}
-                value={createForm.suffix}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    suffix: autoCapitalizeWords(e.target.value),
-                  }))
-                }
-                autoCapitalize="words"
-                className={superadminFormControlClass}
-              />
+
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-first-name">First Name</label>
+                <input
+                  id="create-bplo-first-name"
+                  maxLength={50}
+                  value={createForm.firstName}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      firstName: autoCapitalizeWords(e.target.value),
+                    }))
+                  }
+                  required
+                  autoCapitalize="words"
+                  className={superadminFormControlClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-middle-name">Middle Name (optional)</label>
+                <input
+                  id="create-bplo-middle-name"
+                  maxLength={50}
+                  value={createForm.middleName}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      middleName: autoCapitalizeWords(e.target.value),
+                    }))
+                  }
+                  autoCapitalize="words"
+                  className={superadminFormControlClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-last-name">Last Name</label>
+                <input
+                  id="create-bplo-last-name"
+                  maxLength={50}
+                  value={createForm.lastName}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      lastName: autoCapitalizeWords(e.target.value),
+                    }))
+                  }
+                  required
+                  autoCapitalize="words"
+                  className={superadminFormControlClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-suffix">Suffix (optional)</label>
+                <input
+                  id="create-bplo-suffix"
+                  maxLength={10}
+                  value={createForm.suffix}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      suffix: autoCapitalizeWords(e.target.value),
+                    }))
+                  }
+                  autoCapitalize="words"
+                  className={superadminFormControlClass}
+                />
+              </div>
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-email">Email</label>
-            <input
-              id="create-bplo-email"
-              maxLength={255}
-              value={createForm.email}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, email: e.target.value }))}
-              required
-              type="email"
-              className={superadminFormControlClass}
-            />
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-password">Temporary Password</label>
-              <input
-                id="create-bplo-password"
-                value={createForm.password}
-                onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
-                required
-                minLength={8}
-                type="password"
-                className={superadminFormControlClass}
-              />
+          <div className="space-y-3">
+            <div className="border-b border-[var(--border-color)] pb-1.5">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Account Credentials &amp; Role
+              </h4>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-confirm-password">Confirm Password</label>
-              <input
-                id="create-bplo-confirm-password"
-                value={createForm.confirmPassword}
-                onChange={(e) => setCreateForm((prev) => ({ ...prev, confirmPassword: e.target.value }))}
-                required
-                minLength={8}
-                type="password"
-                className={superadminFormControlClass}
-              />
-            </div>
-          </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-role">Role</label>
-            <input
-              id="create-bplo-role"
-              defaultValue="BPLO"
-              disabled
-              readOnly
-              className="w-full rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--muted-surface)] px-3 py-2.5 text-sm font-semibold text-[var(--ink-muted)]"
-            />
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-email">Email</label>
+                <input
+                  id="create-bplo-email"
+                  maxLength={255}
+                  value={createForm.email}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, email: e.target.value }))}
+                  required
+                  type="email"
+                  className={superadminFormControlClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-role">Role</label>
+                <select
+                  id="create-bplo-role"
+                  value={createForm.role}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      role: e.target.value as "BPLO" | "JIT",
+                    }))
+                  }
+                  className={superadminFormControlClass}
+                >
+                  <option value="BPLO">BPLO — BPLO Official</option>
+                  <option value="JIT">JIT — JIT Field Inspector</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-password">Temporary Password</label>
+                <input
+                  id="create-bplo-password"
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
+                  required
+                  minLength={8}
+                  type="password"
+                  className={superadminFormControlClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="create-bplo-confirm-password">Confirm Password</label>
+                <input
+                  id="create-bplo-confirm-password"
+                  value={createForm.confirmPassword}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, confirmPassword: e.target.value }))}
+                  required
+                  minLength={8}
+                  type="password"
+                  className={superadminFormControlClass}
+                />
+              </div>
+            </div>
           </div>
         </form>
       </Modal>
 
       <ConfirmModal
         open={Boolean(disableTarget)}
-        title="Disable Account"
-        message={disableTarget ? <><span>Confirm disabling <span className="font-semibold">{disableTarget.email}</span>.</span><p className="mt-1 ui-caption">Role: {disableTarget.role}</p></> : undefined}
+        title={disableTarget?.role === "JIT" ? "Disable JIT Account" : "Disable Account"}
+        message={
+          disableTarget ? (
+            <>
+              <span>
+                Confirm disabling <span className="font-semibold">{disableTarget.email}</span>.
+              </span>
+              <p className="mt-1 ui-caption">Role: {disableTarget.role}</p>
+              {disableTarget.role === "JIT" ? (
+                <p className="mt-2 text-xs text-[var(--ink-muted)]">
+                  Disabling this JIT account immediately revokes sign-in access to the JIT Inspector Portal while preserving all historical inspections and notices attributed to this inspector.
+                </p>
+              ) : null}
+            </>
+          ) : undefined
+        }
         confirmLabel="Confirm Disable"
         cancelLabel="Cancel"
         variant="danger"
@@ -874,9 +947,9 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
           </div>
         }
       >
-        <form id={resetPasswordFormId} className="space-y-3" onSubmit={submitResetPassword}>
+        <form id={resetPasswordFormId} className="grid items-start gap-4 sm:grid-cols-2" onSubmit={submitResetPassword}>
           <div>
-            <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="reset-temporary-password">Temporary Password</label>
+            <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="reset-temporary-password">Temporary Password</label>
             <input
               id="reset-temporary-password"
               value={resetForm.temporaryPassword}
@@ -888,7 +961,7 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-[var(--foreground)]" htmlFor="reset-confirm-password">Confirm Password</label>
+            <label className="mb-1.5 block text-sm font-medium text-[var(--foreground)]" htmlFor="reset-confirm-password">Confirm Password</label>
             <input
               id="reset-confirm-password"
               value={resetForm.confirmPassword}

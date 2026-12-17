@@ -21,6 +21,7 @@ type JitInspectionCurrentStatus =
 export interface JitDashboardSummary {
   visibleBusinessCount: number;
   inspectionSummary: number;
+  inspectedBusinessesCount: number;
   flaggedBusinessesCount: number;
   compliantCount: number;
   nonCompliantCount: number;
@@ -92,17 +93,7 @@ const getCachedJitDashboardMetrics = cache(async (): Promise<JitDashboardMetrics
   const inspections = await prisma.inspection.findMany({
     where: {
       businessRecordId: { in: businessRecordIds },
-      ...(cycleStartedAt
-        ? {
-            OR: [
-              { createdAt: { gte: cycleStartedAt } },
-              { status: "REVOKED" },
-              { revocationDecision: "APPROVED" },
-              { complianceCaseStatus: { in: ["FORCED_CLOSURE_PENDING", "EXPIRED_UNSETTLED"] } },
-              { forcedClosure: true },
-            ],
-          }
-        : {}),
+      ...(cycleStartedAt ? { createdAt: { gte: cycleStartedAt } } : {}),
     },
     select: {
       status: true,
@@ -204,6 +195,7 @@ function getEmptySummary(visibleBusinessCount = 0): JitDashboardSummary {
   return {
     visibleBusinessCount,
     inspectionSummary: 0,
+    inspectedBusinessesCount: 0,
     flaggedBusinessesCount: 0,
     compliantCount: 0,
     nonCompliantCount: 0,
@@ -225,17 +217,7 @@ const getCachedJitDashboardSummary = cache(async (): Promise<JitDashboardSummary
       businessRecordId: {
         in: businessRecordIds,
       },
-      ...(cycleStartedAt
-        ? {
-            OR: [
-              { createdAt: { gte: cycleStartedAt } },
-              { status: "REVOKED" },
-              { revocationDecision: "APPROVED" },
-              { complianceCaseStatus: { in: ["FORCED_CLOSURE_PENDING", "EXPIRED_UNSETTLED"] } },
-              { forcedClosure: true },
-            ],
-          }
-        : {}),
+      ...(cycleStartedAt ? { createdAt: { gte: cycleStartedAt } } : {}),
     },
     select: {
       inspectionId: true,
@@ -281,19 +263,29 @@ const getCachedJitDashboardSummary = cache(async (): Promise<JitDashboardSummary
   }
 
   const inspectionSummary = inspections.length;
+  const inspectedBusinessesCount = latestByBusiness.size;
 
   let compliantCount = 0;
   let flaggedBusinessesCount = 0;
   let nonCompliantCount = 0;
+  let visibleBusinessCount = 0;
 
   for (const row of businesses) {
     const latest = latestByBusiness.get(row.businessRecordId);
     if (!latest) {
+      visibleBusinessCount++;
       continue;
     }
 
     const s = (latest.status || "").toUpperCase();
     const cs = (latest.complianceStatus || "").toUpperCase();
+
+    // Revoked businesses cannot be inspected and are excluded from the JIT queue
+    if (s === "REVOKED" || latest.revocationDecision === "APPROVED") {
+      continue;
+    }
+
+    visibleBusinessCount++;
 
     const isSettled =
       latest.isSettled === true ||
@@ -301,18 +293,6 @@ const getCachedJitDashboardSummary = cache(async (): Promise<JitDashboardSummary
       latest.revocationDecision === "DENIED" ||
       s === "REVOCATION_DENIED" ||
       Boolean(latest.revocationSettledAt);
-
-    const isRevokedOrRestricted =
-      s === "REVOKED" ||
-      latest.revocationDecision === "APPROVED" ||
-      latest.forcedClosure === true ||
-      latest.complianceCaseStatus === "FORCED_CLOSURE_PENDING" ||
-      latest.complianceCaseStatus === "EXPIRED_UNSETTLED";
-
-    if (isRevokedOrRestricted) {
-      flaggedBusinessesCount++;
-      continue;
-    }
 
     if (isSettled) {
       compliantCount++;
@@ -333,8 +313,9 @@ const getCachedJitDashboardSummary = cache(async (): Promise<JitDashboardSummary
   }
 
   return {
-    visibleBusinessCount: businesses.length,
+    visibleBusinessCount,
     inspectionSummary,
+    inspectedBusinessesCount,
     flaggedBusinessesCount,
     compliantCount,
     nonCompliantCount,

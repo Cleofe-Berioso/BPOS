@@ -32,6 +32,24 @@ export async function GET(req: Request, context: RouteContext) {
       redirectUrl = `${resolveRequestPublicOrigin(req)}${redirectUrl}`;
     }
 
+    if (redirectUrl.startsWith("http://") || redirectUrl.startsWith("https://")) {
+      try {
+        const upstream = await fetch(redirectUrl);
+        if (upstream.ok && upstream.body) {
+          const headers = new Headers();
+          headers.set("Content-Type", document.mimeType || "application/pdf");
+          headers.set("Cache-Control", "private, no-cache");
+          headers.set("Content-Disposition", `inline; filename="${document.fileName}"`);
+          return new Response(upstream.body, {
+            status: 200,
+            headers,
+          });
+        }
+      } catch {
+        // Fall back to redirect if proxying fails
+      }
+    }
+
     return NextResponse.redirect(redirectUrl, { status: 302 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

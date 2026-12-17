@@ -36,6 +36,34 @@ interface LeafletBusinessMapProps {
   showRecenterButton?: boolean;
   recenterKey?: number | string;
   onRecenter?: () => void;
+  scrollWheelZoom?: boolean;
+  touchZoom?: boolean;
+}
+
+function MapGestureController({
+  scrollWheelZoom = true,
+  touchZoom = true,
+}: {
+  scrollWheelZoom?: boolean;
+  touchZoom?: boolean;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (scrollWheelZoom) {
+      map.scrollWheelZoom.enable();
+    } else {
+      map.scrollWheelZoom.disable();
+    }
+
+    if (touchZoom) {
+      map.touchZoom.enable();
+    } else {
+      map.touchZoom.disable();
+    }
+  }, [map, scrollWheelZoom, touchZoom]);
+
+  return null;
 }
 
 function RecenterMapControl({
@@ -168,16 +196,18 @@ export function LeafletBusinessMap({
   showRecenterButton = true,
   recenterKey,
   onRecenter,
+  scrollWheelZoom = true,
+  touchZoom = true,
 }: LeafletBusinessMapProps) {
   return (
-    <div className={`leaflet-map-shell ${className}`}>
+    <div className={`leaflet-map-shell ${className}`} style={{ touchAction: "none" }}>
     <MapContainer
       center={center}
       zoom={zoom}
       className="h-full w-full"
-      scrollWheelZoom={false}
+      scrollWheelZoom={scrollWheelZoom}
       dragging={true}
-      touchZoom={true}
+      touchZoom={touchZoom}
       doubleClickZoom={true}
       minZoom={9}
       maxZoom={18}
@@ -187,6 +217,7 @@ export function LeafletBusinessMap({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
 
+      <MapGestureController scrollWheelZoom={scrollWheelZoom} touchZoom={touchZoom} />
       <MapClickHandler onSelectPosition={onSelectPosition} />
       <MapRecenter selectedPosition={selectedPosition} shouldAlwaysCenter={false} />
       {showRecenterButton !== false && (

@@ -22,6 +22,13 @@ interface PageProps {
   params: Promise<{ applicationId: string }>;
 }
 
+function formatDateTime(value: Date | string | null | undefined): string {
+  if (!value) return "-";
+  const d = typeof value === "string" ? new Date(value) : value;
+  if (isNaN(d.getTime())) return "-";
+  return d.toLocaleString("en-PH", { timeZone: "Asia/Manila" });
+}
+
 function currency(value: number) {
   return `P ${value.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`;
 }
@@ -87,9 +94,7 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
           <div className={superadminSummaryTileClass}>
             <p className={superadminSummaryLabelClass}>Date Submitted</p>
             <p className={superadminSummaryValueClass}>
-              {app.application.submittedAt
-                ? new Date(app.application.submittedAt).toLocaleString("en-PH")
-                : "-"}
+              {formatDateTime(app.application.submittedAt)}
             </p>
           </div>
           <div className={superadminSummaryTileClass}>
@@ -101,7 +106,7 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
           <div className={superadminSummaryTileClass}>
             <p className={superadminSummaryLabelClass}>Last Updated</p>
             <p className={superadminSummaryValueClass}>
-              {new Date(app.application.updatedAt).toLocaleString("en-PH")}
+              {formatDateTime(app.application.updatedAt)}
             </p>
           </div>
         </div>
@@ -116,7 +121,7 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
             id: item.id,
             title: `${item.fromStatus ? `${item.fromStatus} to ` : ""}${item.toStatus}`,
             description: `${item.actorEmail ? item.actorEmail : "System"}${item.remarks ? ` - ${item.remarks}` : ""}`,
-            timestamp: new Date(item.createdAt).toLocaleString("en-PH"),
+            timestamp: formatDateTime(item.createdAt),
             status:
               item.actorRole === "APPLICANT" ||
               item.actorRole === "BPLO" ||
@@ -141,7 +146,7 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
             <p className="text-sm text-[var(--foreground)]">{latestRemark.remarks}</p>
             <p className="mt-2 ui-caption">
               {latestRemark.actorEmail ? latestRemark.actorEmail : "System"}
-              {latestRemark.actorRole ? ` / ${latestRemark.actorRole}` : ""} - {new Date(latestRemark.createdAt).toLocaleString("en-PH")}
+              {latestRemark.actorRole ? ` / ${latestRemark.actorRole}` : ""} - {formatDateTime(latestRemark.createdAt)}
             </p>
           </div>
         ) : (
@@ -184,7 +189,7 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
                 </div>
                 <p className="mt-2 ui-caption">
                   {doc.mimeType} • {doc.sizeBytes.toLocaleString("en-PH")} bytes •{" "}
-                  {new Date(doc.uploadedAt).toLocaleString("en-PH")}
+                  {formatDateTime(doc.uploadedAt)}
                 </p>
               </div>
             );
@@ -303,7 +308,7 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
               {labelValue("TOP Number", app.feeAssessment.assessmentNumber ?? "-")}
               {labelValue("Mode of Payment", app.feeAssessment.paymentFrequency ?? "-")}
               {labelValue("Total Amount", currency(app.feeAssessment.totalAmount))}
-              {labelValue("Generated At", app.feeAssessment.generatedAt ? new Date(app.feeAssessment.generatedAt).toLocaleString("en-PH") : "-")}
+              {labelValue("Generated At", formatDateTime(app.feeAssessment.generatedAt))}
               {labelValue("Mayor's Permit Fee", currency(app.feeAssessment.mayorsPermitFee))}
               {labelValue("Regulatory Fees", currency(app.feeAssessment.regulatoryFees))}
               {labelValue("Additional Charges", currency(app.feeAssessment.additionalCharges))}
@@ -343,13 +348,8 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
                   </div>
                 </div>
                 {labelValue("Amount Paid", currency(app.paymentReference.amountPaid))}
-                {labelValue("Submitted At", new Date(app.paymentReference.submittedAt).toLocaleString("en-PH"))}
-                {labelValue(
-                  "Reviewed At",
-                  app.paymentReference.reviewedAt
-                    ? new Date(app.paymentReference.reviewedAt).toLocaleString("en-PH")
-                    : "-"
-                )}
+                {labelValue("Submitted At", formatDateTime(app.paymentReference.submittedAt))}
+                {labelValue("Reviewed At", formatDateTime(app.paymentReference.reviewedAt))}
                 {labelValue("Reviewer Remarks", app.paymentReference.reviewerRemarks ?? "-")}
               </div>
             ) : (
@@ -381,13 +381,8 @@ export default async function SuperAdminApplicationDetailPage({ params }: PagePr
                     )}
                   </div>
                 </div>
-                {labelValue("Issued At", new Date(app.permitIssuance.issuedAt).toLocaleString("en-PH"))}
-                {labelValue(
-                  "Released At",
-                  app.permitIssuance.releasedAt
-                    ? new Date(app.permitIssuance.releasedAt).toLocaleString("en-PH")
-                    : "-"
-                )}
+                {labelValue("Issued At", formatDateTime(app.permitIssuance.issuedAt))}
+                {labelValue("Released At", formatDateTime(app.permitIssuance.releasedAt))}
                 {labelValue("Prepared By", app.permitIssuance.preparedBy ?? "-")}
                 {labelValue("Released By", app.permitIssuance.releasedBy ?? "-")}
                 {labelValue("Remarks", app.permitIssuance.remarks ?? "-")}

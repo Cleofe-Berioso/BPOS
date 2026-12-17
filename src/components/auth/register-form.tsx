@@ -33,15 +33,15 @@ interface FormData {
 }
 
 const inputClassName =
-  "block w-full rounded-lg border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]";
+  "block w-full rounded-lg border border-slate-200 bg-slate-50/50 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]";
 
 const inputWithToggleClassName =
-  "block w-full rounded-lg border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-9 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]";
+  "block w-full rounded-lg border border-slate-200 bg-slate-50/50 py-2.5 pl-10 pr-11 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]";
 
 // ── Shared card wrapper ───────────────────────────────────────────────────────
 function CardShell({ subtitle, title, children }: { subtitle: string; title: string; children: React.ReactNode }) {
   return (
-    <div className="relative z-10 flex w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex-col">
+    <div className="relative z-10 flex w-full max-w-xl max-h-[calc(100dvh-1.5rem)] flex-col">
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/20 bg-white shadow-2xl backdrop-blur-md">
         <div className="shrink-0 bg-[var(--primary)] px-5 py-3 text-center text-white sm:px-6 sm:py-3.5">
           <div className="mb-2 flex justify-center">
@@ -85,7 +85,7 @@ function StepIndicator({ current }: { current: 1 | 2 | 3 }) {
   ] as const;
 
   return (
-    <div className="mb-3 flex items-center justify-center gap-1.5">
+    <div className="mb-4 flex items-center justify-center gap-1.5">
       {steps.map(({ n, label }, i) => (
         <div key={n} className="flex items-center gap-1.5">
           <div className="flex flex-col items-center gap-0.5">
@@ -400,7 +400,7 @@ export function RegisterForm() {
             <InfoBanner title="Verification issue" description={otpState.message} variant="danger" />
           )}
 
-          <div className="mb-4 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 sm:text-sm">
+          <div className="mb-4 rounded-lg border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 sm:text-sm">
             <ShieldCheck className="mb-0.5 inline-block h-4 w-4 text-[var(--primary)]" />{" "}
             We sent a 6-digit OTP to{" "}
             <span className="font-semibold text-slate-800">{savedData?.email}</span>.
@@ -421,7 +421,7 @@ export function RegisterForm() {
                   disabled={isLoading}
                   onChange={(e) => handleDigitChange(i, e.target.value)}
                   onKeyDown={(e) => handleDigitKeyDown(i, e)}
-                  className="h-11 w-9 rounded-lg border border-slate-200 bg-slate-50 text-center text-xl font-bold text-slate-900 outline-none transition-colors focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)] disabled:opacity-50 sm:h-12 sm:w-10 sm:text-2xl"
+                  className="h-11 w-9 rounded-lg border border-slate-200 bg-slate-50 px-0 text-center text-xl font-bold text-slate-900 outline-none transition-colors focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)] disabled:opacity-50 sm:h-12 sm:w-10 sm:text-2xl"
                   aria-label={`OTP digit ${i + 1}`}
                 />
               ))}
@@ -475,272 +475,290 @@ export function RegisterForm() {
 
   return (
     <CardShell title="Create Account" subtitle="Register as an applicant to start filing permits.">
-      <div className="p-4 sm:p-5">
+      <div className="p-4 sm:p-6">
         <StepIndicator current={1} />
 
-        <form onSubmit={handleFormSubmit} className="space-y-2.5" noValidate>
+        <form onSubmit={handleFormSubmit} className="space-y-5" noValidate>
           {formState.status === "error" && (
             <InfoBanner title="Registration issue" description={formState.message} variant="danger" />
           )}
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <FormField label="First Name" htmlFor="firstName" required>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                  <User className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  id="firstName"
-                  name="firstName"
-                  type="text"
-                  maxLength={50}
-                  aria-label="First Name"
-                  autoComplete="given-name"
-                  autoCapitalize="words"
-                  required
-                  defaultValue={savedData?.firstName ?? ""}
-                  onInput={(event) => {
-                    const target = event.currentTarget;
-                    const next = autoCapitalizeWords(target.value);
-                    if (next !== target.value) target.value = next;
-                  }}
-                  className={inputClassName}
-                  placeholder="Juan"
-                />
-              </div>
-            </FormField>
+          {/* Category 1: Personal Information */}
+          <div className="space-y-3">
+            <div className="border-b border-slate-100 pb-1.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Personal Information
+              </h2>
+            </div>
 
-            <FormField label="Middle Name" htmlFor="middleName">
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                  <User className="h-4 w-4 text-slate-400" />
+            <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+              <FormField label="First Name" htmlFor="firstName" required>
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <User className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="firstName"
+                    name="firstName"
+                    type="text"
+                    maxLength={50}
+                    aria-label="First Name"
+                    autoComplete="given-name"
+                    autoCapitalize="words"
+                    required
+                    defaultValue={savedData?.firstName ?? ""}
+                    onInput={(event) => {
+                      const target = event.currentTarget;
+                      const next = autoCapitalizeWords(target.value);
+                      if (next !== target.value) target.value = next;
+                    }}
+                    className={inputClassName}
+                    placeholder="Juan"
+                  />
                 </div>
-                <input
-                  id="middleName"
-                  name="middleName"
-                  type="text"
-                  maxLength={50}
-                  aria-label="Middle Name"
-                  autoComplete="additional-name"
-                  autoCapitalize="words"
-                  defaultValue={savedData?.middleName ?? ""}
-                  onInput={(event) => {
-                    const target = event.currentTarget;
-                    const next = autoCapitalizeWords(target.value);
-                    if (next !== target.value) target.value = next;
-                  }}
-                  className={inputClassName}
-                  placeholder="Optional"
-                />
-              </div>
-            </FormField>
+              </FormField>
 
-            <FormField label="Last Name" htmlFor="lastName" required>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                  <User className="h-4 w-4 text-slate-400" />
+              <FormField label="Middle Name" htmlFor="middleName">
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <User className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="middleName"
+                    name="middleName"
+                    type="text"
+                    maxLength={50}
+                    aria-label="Middle Name"
+                    autoComplete="additional-name"
+                    autoCapitalize="words"
+                    defaultValue={savedData?.middleName ?? ""}
+                    onInput={(event) => {
+                      const target = event.currentTarget;
+                      const next = autoCapitalizeWords(target.value);
+                      if (next !== target.value) target.value = next;
+                    }}
+                    className={inputClassName}
+                    placeholder="Optional"
+                  />
                 </div>
-                <input
-                  id="lastName"
-                  name="lastName"
-                  type="text"
-                  maxLength={50}
-                  aria-label="Last Name"
-                  autoComplete="family-name"
-                  autoCapitalize="words"
-                  required
-                  defaultValue={savedData?.lastName ?? ""}
-                  onInput={(event) => {
-                    const target = event.currentTarget;
-                    const next = autoCapitalizeWords(target.value);
-                    if (next !== target.value) target.value = next;
-                  }}
-                  className={inputClassName}
-                  placeholder="Dela Cruz"
-                />
-              </div>
-            </FormField>
+              </FormField>
 
-            <FormField label="Suffix" htmlFor="suffix">
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                  <User className="h-4 w-4 text-slate-400" />
+              <FormField label="Last Name" htmlFor="lastName" required>
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <User className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="lastName"
+                    name="lastName"
+                    type="text"
+                    maxLength={50}
+                    aria-label="Last Name"
+                    autoComplete="family-name"
+                    autoCapitalize="words"
+                    required
+                    defaultValue={savedData?.lastName ?? ""}
+                    onInput={(event) => {
+                      const target = event.currentTarget;
+                      const next = autoCapitalizeWords(target.value);
+                      if (next !== target.value) target.value = next;
+                    }}
+                    className={inputClassName}
+                    placeholder="Dela Cruz"
+                  />
                 </div>
-                <input
-                  id="suffix"
-                  name="suffix"
-                  type="text"
-                  maxLength={10}
-                  aria-label="Suffix"
-                  autoComplete="honorific-suffix"
-                  autoCapitalize="words"
-                  defaultValue={savedData?.suffix ?? ""}
-                  onInput={(event) => {
-                    const target = event.currentTarget;
-                    const next = autoCapitalizeWords(target.value);
-                    if (next !== target.value) target.value = next;
-                  }}
-                  className={inputClassName}
-                  placeholder="Jr. / Sr. / III"
-                />
-              </div>
-            </FormField>
+              </FormField>
+
+              <FormField label="Suffix" htmlFor="suffix">
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <User className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="suffix"
+                    name="suffix"
+                    type="text"
+                    maxLength={10}
+                    aria-label="Suffix"
+                    autoComplete="honorific-suffix"
+                    autoCapitalize="words"
+                    defaultValue={savedData?.suffix ?? ""}
+                    onInput={(event) => {
+                      const target = event.currentTarget;
+                      const next = autoCapitalizeWords(target.value);
+                      if (next !== target.value) target.value = next;
+                    }}
+                    className={inputClassName}
+                    placeholder="Jr. / Sr. / III"
+                  />
+                </div>
+              </FormField>
+            </div>
           </div>
 
-          <FormField label="Email Address" htmlFor="email" required>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                <Mail className="h-4 w-4 text-slate-400" />
-              </div>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                maxLength={255}
-                aria-label="Email"
-                autoComplete="email"
-                required
-                defaultValue={savedData?.email ?? ""}
-                className={inputClassName}
-                placeholder="your.email@example.com"
-              />
+          {/* Category 2: Contact & Account Security */}
+          <div className="space-y-3">
+            <div className="border-b border-slate-100 pb-1.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Contact &amp; Account Security
+              </h2>
             </div>
-          </FormField>
 
-          <FormField
-            label="Contact Number"
-            htmlFor="contactNumber"
-            hint={PH_MOBILE_HINT}
-            required
-            error={contactNumberError ?? undefined}
-          >
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                <Phone className="h-4 w-4 text-slate-400" />
-              </div>
-              <input
-                id="contactNumber"
-                name="contactNumber"
-                type="tel"
-                inputMode="numeric"
-                aria-label="Contact Number"
-                autoComplete="tel-national"
+            <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+              <FormField label="Email Address" htmlFor="email" required>
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <Mail className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    maxLength={255}
+                    aria-label="Email"
+                    autoComplete="email"
+                    required
+                    defaultValue={savedData?.email ?? ""}
+                    className={inputClassName}
+                    placeholder="your.email@example.com"
+                  />
+                </div>
+              </FormField>
+
+              <FormField
+                label="Contact Number"
+                htmlFor="contactNumber"
+                hint={PH_MOBILE_HINT}
                 required
-                pattern="^09\d{9}$"
-                maxLength={11}
-                defaultValue={savedData?.contactNumber ?? ""}
-                className={inputClassName}
-                placeholder="09XXXXXXXXX"
-                onKeyDown={(event) => handlePhMobileKeyDown(event)}
-                onBeforeInput={(event) =>
-                  handlePhMobileBeforeInput(event.nativeEvent as InputEvent)
-                }
-                onPaste={(event) => {
-                  event.preventDefault();
-                  const sanitized = sanitizePhMobileInput(
-                    event.clipboardData.getData("text")
-                  );
-                  event.currentTarget.value = sanitized;
-                  if (sanitized.length === 11 && /^09\d{9}$/.test(sanitized)) {
-                    setContactNumberError(null);
-                  } else {
-                    setContactNumberError("Enter valid Philippine Number");
-                  }
-                }}
-                onInput={(event) => {
-                  const target = event.currentTarget;
-                  target.value = sanitizePhMobileInput(target.value);
-                  const val = target.value;
-                  if (!val) {
-                    setContactNumberError(null);
-                  } else if (val.length === 11) {
-                    if (/^09\d{9}$/.test(val)) {
-                      setContactNumberError(null);
-                    } else {
-                      setContactNumberError("Enter valid Philippine Number");
+                error={contactNumberError ?? undefined}
+              >
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <Phone className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="contactNumber"
+                    name="contactNumber"
+                    type="tel"
+                    inputMode="numeric"
+                    aria-label="Contact Number"
+                    autoComplete="tel-national"
+                    required
+                    pattern="^09\d{9}$"
+                    maxLength={11}
+                    defaultValue={savedData?.contactNumber ?? ""}
+                    className={inputClassName}
+                    placeholder="09XXXXXXXXX"
+                    onKeyDown={(event) => handlePhMobileKeyDown(event)}
+                    onBeforeInput={(event) =>
+                      handlePhMobileBeforeInput(event.nativeEvent as InputEvent)
                     }
-                  } else if (!val.startsWith("09") && (val.length >= 2 || (val.length === 1 && val !== "0"))) {
-                    setContactNumberError("Enter valid Philippine Number");
-                  } else if (contactNumberError) {
-                    setContactNumberError("Enter valid Philippine Number");
-                  }
-                }}
-                onBlur={(event) => {
-                  const val = event.currentTarget.value.trim();
-                  if (!val) {
-                    setContactNumberError("Enter valid Philippine Number");
-                  } else if (!/^09\d{9}$/.test(val)) {
-                    setContactNumberError("Enter valid Philippine Number");
-                  } else {
-                    setContactNumberError(null);
-                  }
-                }}
-              />
+                    onPaste={(event) => {
+                      event.preventDefault();
+                      const sanitized = sanitizePhMobileInput(
+                        event.clipboardData.getData("text")
+                      );
+                      event.currentTarget.value = sanitized;
+                      if (sanitized.length === 11 && /^09\d{9}$/.test(sanitized)) {
+                        setContactNumberError(null);
+                      } else {
+                        setContactNumberError("Enter valid Philippine Number");
+                      }
+                    }}
+                    onInput={(event) => {
+                      const target = event.currentTarget;
+                      target.value = sanitizePhMobileInput(target.value);
+                      const val = target.value;
+                      if (!val) {
+                        setContactNumberError(null);
+                      } else if (val.length === 11) {
+                        if (/^09\d{9}$/.test(val)) {
+                          setContactNumberError(null);
+                        } else {
+                          setContactNumberError("Enter valid Philippine Number");
+                        }
+                      } else if (!val.startsWith("09") && (val.length >= 2 || (val.length === 1 && val !== "0"))) {
+                        setContactNumberError("Enter valid Philippine Number");
+                      } else if (contactNumberError) {
+                        setContactNumberError("Enter valid Philippine Number");
+                      }
+                    }}
+                    onBlur={(event) => {
+                      const val = event.currentTarget.value.trim();
+                      if (!val) {
+                        setContactNumberError("Enter valid Philippine Number");
+                      } else if (!/^09\d{9}$/.test(val)) {
+                        setContactNumberError("Enter valid Philippine Number");
+                      } else {
+                        setContactNumberError(null);
+                      }
+                    }}
+                  />
+                </div>
+              </FormField>
+
+              <FormField label="Password" htmlFor="password" hint={PASSWORD_POLICY_HINT} required>
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <Lock className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    aria-label="Password"
+                    required
+                    minLength={8}
+                    className={inputWithToggleClassName}
+                    placeholder="Password"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
+                    ) : (
+                      <Eye className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
+                    )}
+                  </button>
+                </div>
+              </FormField>
+
+              <FormField label="Confirm Password" htmlFor="confirmPassword" required>
+                <div className="relative">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <Lock className="h-4 w-4 text-slate-400" />
+                  </div>
+                  <input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type={showConfirm ? "text" : "password"}
+                    autoComplete="new-password"
+                    aria-label="Confirm Password"
+                    required
+                    minLength={8}
+                    className={inputWithToggleClassName}
+                    placeholder="Confirm"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3"
+                  >
+                    {showConfirm ? (
+                      <EyeOff className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
+                    ) : (
+                      <Eye className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
+                    )}
+                  </button>
+                </div>
+              </FormField>
             </div>
-          </FormField>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <FormField label="Password" htmlFor="password" hint={PASSWORD_POLICY_HINT} required>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                  <Lock className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  aria-label="Password"
-                  required
-                  minLength={8}
-                  className={inputWithToggleClassName}
-                  placeholder="Password"
-                />
-                <button
-                  type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
-                  ) : (
-                    <Eye className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
-                  )}
-                </button>
-              </div>
-            </FormField>
-
-            <FormField label="Confirm Password" htmlFor="confirmPassword" required>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
-                  <Lock className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type={showConfirm ? "text" : "password"}
-                  autoComplete="new-password"
-                  aria-label="Confirm Password"
-                  required
-                  minLength={8}
-                  className={inputWithToggleClassName}
-                  placeholder="Confirm"
-                />
-                <button
-                  type="button"
-                  aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
-                  onClick={() => setShowConfirm((v) => !v)}
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5"
-                >
-                  {showConfirm ? (
-                    <EyeOff className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
-                  ) : (
-                    <Eye className="h-4 w-4 text-slate-400 transition-colors hover:text-[var(--primary)]" />
-                  )}
-                </button>
-              </div>
-            </FormField>
           </div>
 
           <button
@@ -752,7 +770,7 @@ export function RegisterForm() {
           </button>
         </form>
 
-        <div className="mt-3 text-center">
+        <div className="mt-4 text-center">
           <p className="text-xs text-slate-700 sm:text-sm">
             Already have an account?{" "}
             <Link

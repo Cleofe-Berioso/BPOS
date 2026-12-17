@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { SectionCard } from "@/components/ui/section-card";
+import { TaxOrderOfPaymentPrintTemplate } from "@/components/print/tax-order-of-payment-template";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import {
   applicantFormControlClass,
@@ -105,9 +106,12 @@ export default function TaxOrderOfPaymentPage() {
     totalPages: 1,
   });
   const [viewedSummary, setViewedSummary] = useState<TopSummary | null>(null);
+  const [printingTop, setPrintingTop] = useState<TopSummary | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyRecords, setHistoryRecords] = useState<TopSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [recordsSearch, setRecordsSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PaginationPageSize>(25);
   const [loading, setLoading] = useState(true);
@@ -138,6 +142,34 @@ export default function TaxOrderOfPaymentPage() {
     !summary.reassessmentRequestedAt &&
     !summary.paymentReference &&
     !["FOR_RELEASE", "RELEASED", "PAID"].includes(summary.rawStatus ?? "");
+
+  const filteredTopRecords = useMemo(() => {
+    const q = recordsSearch.trim().toLowerCase();
+    if (!q) return topData.records;
+    return topData.records.filter(
+      (record) =>
+        record.applicationNumber.toLowerCase().includes(q) ||
+        record.businessName.toLowerCase().includes(q) ||
+        cleanTopNumber(record.topNumber).toLowerCase().includes(q) ||
+        record.status.toLowerCase().includes(q) ||
+        record.applicationType.toLowerCase().includes(q) ||
+        (record.paymentReference?.transactionNumber ?? "").toLowerCase().includes(q)
+    );
+  }, [topData.records, recordsSearch]);
+
+  const filteredHistoryRecords = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return historyRecords;
+    return historyRecords.filter(
+      (record) =>
+        record.applicationNumber.toLowerCase().includes(q) ||
+        record.businessName.toLowerCase().includes(q) ||
+        cleanTopNumber(record.topNumber).toLowerCase().includes(q) ||
+        record.status.toLowerCase().includes(q) ||
+        record.applicationType.toLowerCase().includes(q) ||
+        (record.paymentReference?.transactionNumber ?? "").toLowerCase().includes(q)
+    );
+  }, [historyRecords, historySearch]);
 
   const loadTopData = useCallback(async (nextPage: number, nextPageSize: PaginationPageSize) => {
     setLoading(true);
@@ -181,6 +213,7 @@ export default function TaxOrderOfPaymentPage() {
     setViewedSummary(record);
     setHistoryOpen(true);
     setHistoryLoading(true);
+    setHistorySearch("");
 
     const params = new URLSearchParams({ page: "1", pageSize: "50" });
     const response = await fetch(`/api/applicant/top?${params.toString()}`, { cache: "no-store" });
@@ -350,8 +383,28 @@ export default function TaxOrderOfPaymentPage() {
             title="TOP Records"
             description="Review generated TOP records and the total amount to pay for permit release."
           >
+            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                type="search"
+                value={recordsSearch}
+                onChange={(e) => setRecordsSearch(e.target.value)}
+                placeholder="Search TOP records by application no., business name, TOP no., OR no., or status..."
+                aria-label="Search TOP records"
+                className={`flex-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] ${applicantFormControlClass}`}
+              />
+              {recordsSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setRecordsSearch("")}
+                  className={actionButtonStyles("secondary", "sm")}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+
             <div className="space-y-3">
-              {topData.records.map((record) => {
+              {filteredTopRecords.map((record) => {
                 const isViewing = summary.applicationId === record.applicationId;
                 return (
                   <div
@@ -364,7 +417,7 @@ export default function TaxOrderOfPaymentPage() {
                         <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{record.businessName}</p>
                         <p className="ui-caption">TOP: {cleanTopNumber(record.topNumber)}</p>
                         <p className="ui-caption">
-                          Total Amount to Pay: ₱ {record.totalAmount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}
+                          {record.applicationType === "CLOSURE" ? "Closure Settlement Amount" : "Total Annual Amount"}: ₱ {record.totalAmount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}
                         </p>
                         <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{record.applicationType}</p>
                         <p className="ui-caption">Status: {record.status}</p>
@@ -382,24 +435,33 @@ export default function TaxOrderOfPaymentPage() {
                               ? PAYMENT_FREQ_LABELS[record.paymentFrequency] ?? record.paymentFrequency
                               : "No Frequency"}
                         </span>
-                        <button
-                          type="button"
-                          className={actionButtonStyles("secondary", "sm")}
-                          onClick={() => {
-                            void openTopHistory(record);
-                          }}
-                        >
-                          View
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className={actionButtonStyles("secondary", "sm")}
+                            onClick={() => {
+                              void openTopHistory(record);
+                            }}
+                          >
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            className={actionButtonStyles("primary", "sm")}
+                            onClick={() => setPrintingTop(record)}
+                          >
+                            Print TOP
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
                 );
               })}
-              {topData.records.length === 0 && !loading ? (
+              {filteredTopRecords.length === 0 && !loading ? (
                 <EmptyState
-                  title="No TOP records on this page"
-                  description="Try another page or adjust the page size."
+                  title={recordsSearch ? "No matching TOP records" : "No TOP records on this page"}
+                  description={recordsSearch ? `No TOP records matched "${recordsSearch}".` : "Try another page or adjust the page size."}
                 />
               ) : null}
             </div>
@@ -438,42 +500,85 @@ export default function TaxOrderOfPaymentPage() {
                 description="Only the selected TOP is available right now."
               />
             ) : (
-              <div className="space-y-2">
-                {historyRecords.map((record) => {
-                  const isSelected = summary.applicationId === record.applicationId;
-                  return (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="search"
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    placeholder="Search TOP history by application no., business name, TOP no., or status..."
+                    aria-label="Search TOP history"
+                    className={`flex-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] ${applicantFormControlClass}`}
+                  />
+                  {historySearch ? (
                     <button
-                      key={record.applicationId}
                       type="button"
-                      onClick={() => selectHistoryRecord(record)}
-                      className={`w-full rounded-[var(--radius-card)] border p-3 text-left transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary-soft)] ${
-                        isSelected
-                          ? "border-[var(--primary)] bg-[var(--primary-soft)]"
-                          : "border-[var(--border-color)] bg-[var(--surface)]"
-                      }`}
+                      onClick={() => setHistorySearch("")}
+                      className={actionButtonStyles("secondary", "sm")}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <p className="font-mono text-xs text-[var(--ink-muted)]">{record.applicationNumber}</p>
-                          <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{record.businessName}</p>
-                          <p className="ui-caption">{cleanTopNumber(record.topNumber)}</p>
-                        </div>
-                        <span className="ui-badge border-[var(--border-color)] bg-white text-[var(--ink-muted)]">
-                          {record.applicationType}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 ui-caption">
-                        <span>Status: {record.status}</span>
-                        <span>
-                          Amount: ₱ {record.totalAmount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}
-                        </span>
-                        {record.generatedAt ? (
-                          <span>Generated: {formatDisplayDate(record.generatedAt)}</span>
-                        ) : null}
-                      </div>
+                      Clear
                     </button>
-                  );
-                })}
+                  ) : null}
+                </div>
+
+                {filteredHistoryRecords.length === 0 ? (
+                  <EmptyState
+                    title="No matching TOP records"
+                    description={`No TOP history records matched "${historySearch}".`}
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {filteredHistoryRecords.map((record) => {
+                      const isSelected = summary.applicationId === record.applicationId;
+                      return (
+                        <div
+                          key={record.applicationId}
+                          className={`w-full rounded-[var(--radius-card)] border p-3 text-left transition-colors ${
+                            isSelected
+                              ? "border-[var(--primary)] bg-[var(--primary-soft)]"
+                              : "border-[var(--border-color)] bg-[var(--surface)]"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="font-mono text-xs text-[var(--ink-muted)]">{record.applicationNumber}</p>
+                              <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{record.businessName}</p>
+                              <p className="ui-caption">{cleanTopNumber(record.topNumber)}</p>
+                            </div>
+                            <span className="ui-badge border-[var(--border-color)] bg-white text-[var(--ink-muted)]">
+                              {record.applicationType}
+                            </span>
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 ui-caption">
+                            <span>Status: {record.status}</span>
+                            <span>
+                              Amount: ₱ {record.totalAmount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}
+                            </span>
+                            {record.generatedAt ? (
+                              <span>Generated: {formatDisplayDate(record.generatedAt)}</span>
+                            ) : null}
+                          </div>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => selectHistoryRecord(record)}
+                              className={actionButtonStyles("secondary", "sm")}
+                            >
+                              Select
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPrintingTop(record)}
+                              className={actionButtonStyles("primary", "sm")}
+                            >
+                              Print TOP
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </Modal>
@@ -510,7 +615,14 @@ export default function TaxOrderOfPaymentPage() {
               <span>This is partial. Final Assessment will be at MTO.</span>
             </div>
 
-            <div className="mb-3 flex items-center justify-end">
+            <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                className={`${actionButtonStyles("primary", "sm")} w-full sm:w-auto justify-center`}
+                onClick={() => setPrintingTop(summary)}
+              >
+                Print TOP Document
+              </button>
               {summary.reassessmentRequestedAt ? (
                 <span className="ui-badge bg-[var(--warning-soft)] text-[var(--warning)]">Re-assessment Requested</span>
               ) : canRequestReassessment ? (
@@ -560,7 +672,9 @@ export default function TaxOrderOfPaymentPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                   <div className={applicantSummaryTileClass}>
-                    <p className={applicantSummaryLabelClass}>Total Amount to Pay</p>
+                    <p className={applicantSummaryLabelClass}>
+                      {summary.applicationType === "CLOSURE" ? "Closure Settlement Amount" : "Total Annual Amount"}
+                    </p>
                     <p className="mt-1 text-lg font-semibold text-[var(--foreground)]">
                       ₱ {summary.totalAmount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}
                     </p>
@@ -580,7 +694,7 @@ export default function TaxOrderOfPaymentPage() {
                 <div className={applicantSummaryTileClass}>
                   <p className={applicantSummaryLabelClass}>TOP Purpose</p>
                   <p className={applicantSummaryValueClass}>
-                    Permit release payment
+                    {summary.applicationType === "CLOSURE" ? "Certificate release Payment" : "Permit release payment"}
                   </p>
                 </div>
                   <div className={`${applicantSummaryTileClass} sm:col-span-2`}>
@@ -743,6 +857,51 @@ export default function TaxOrderOfPaymentPage() {
           </div>
         </div>
       )}
+
+      {printingTop ? (
+        <TaxOrderOfPaymentPrintTemplate
+          topNumber={cleanTopNumber(printingTop.topNumber)}
+          applicationNumber={printingTop.applicationNumber}
+          businessName={printingTop.businessName}
+          applicationType={printingTop.applicationType}
+          paymentMode={
+            printingTop.applicationType === "CLOSURE"
+              ? "Full Payment Required"
+              : printingTop.paymentFrequency
+                ? PAYMENT_FREQ_LABELS[printingTop.paymentFrequency] ?? printingTop.paymentFrequency
+                : "-"
+          }
+          status={printingTop.status}
+          issuedAt={formatDisplayDate(printingTop.generatedAt)}
+          items={printingTop.lineItems.map((item) => ({
+            id: item.id,
+            description: item.description,
+            category: item.isSystemGenerated ? "System-Generated Fee" : "Assessed Fee",
+            amount: item.amount,
+          }))}
+          unpaidTaxAmount={printingTop.closurePaymentDues}
+          totalAmount={printingTop.totalAmount}
+          remarks={printingTop.remarks}
+          paymentDetails={
+            printingTop.paymentReference?.transactionNumber
+              ? {
+                  method: "Cashier / Official Receipt",
+                  referenceNumber: printingTop.paymentReference.transactionNumber,
+                  orNumber:
+                    printingTop.paymentReference.officialReceiptNumber ??
+                    printingTop.paymentReference.transactionNumber,
+                  amountPaid: printingTop.paymentReference.amountPaid ?? printingTop.totalAmount,
+                  paidAt: formatDisplayDate(
+                    printingTop.paymentReference.paymentDate ?? printingTop.paymentReference.submittedAt
+                  ),
+                  verifiedBy: printingTop.paymentReference.status,
+                  remarks: printingTop.paymentReference.reviewerRemarks,
+                }
+              : null
+          }
+          onClose={() => setPrintingTop(null)}
+        />
+      ) : null}
     </section>
   );
 }

@@ -155,6 +155,12 @@ function resolveDocumentType(applicationType: ApplicationType): IssuanceDocument
   return applicationType === "CLOSURE" ? "CLOSURE_CERTIFICATE" : "BUSINESS_PERMIT";
 }
 
+export function addOneYearToDate(date: Date): Date {
+  const next = new Date(date.getTime());
+  next.setFullYear(next.getFullYear() + 1);
+  return next;
+}
+
 function resolvePermitExpirationDateForRelease(
   applicationType: ApplicationType,
   issuedAt?: Date | null
@@ -171,7 +177,7 @@ function resolvePermitExpirationDateForRelease(
   // For NEW applications: valid until Dec 31 of the current (issuance) year.
   const expiryYear = applicationType === "RENEWAL" ? issuanceYear + 1 : issuanceYear;
 
-  return new Date(Date.UTC(expiryYear, 11, 31, 23, 59, 59, 999));
+  return addOneYearToDate(issuanceDate && !Number.isNaN(issuanceDate.getTime()) ? issuanceDate : new Date());
 }
 
 const PERMIT_NUMBER_YEAR_SEQ_REGEX = /^(\d{4})-(\d{6})$/;
@@ -217,17 +223,35 @@ async function generateDocumentNumber(
   }
 
   // CLOSURE_CERTIFICATE: keep existing CC-YYYY-NNNNN format
-  const count = await dbClient.permitIssuance.count({
+  const CLOSURE_CERT_YEAR_SEQ_REGEX = /^CC-(\d{4})-(\d+)$/;
+  const existingClosure = await dbClient.permitIssuance.findMany({
     where: {
       documentType: "CLOSURE_CERTIFICATE",
-      createdAt: {
-        gte: new Date(`${year}-01-01T00:00:00.000Z`),
-        lt: new Date(`${year + 1}-01-01T00:00:00.000Z`),
-      },
+      documentNumber: { startsWith: `CC-${year}-` },
     },
+    select: { documentNumber: true },
   });
-  const seq = String(count + 1).padStart(5, "0");
-  return `CC-${year}-${seq}`;
+
+  let maxSeq = 0;
+  for (const row of existingClosure) {
+    const match = CLOSURE_CERT_YEAR_SEQ_REGEX.exec(row.documentNumber ?? "");
+    if (match && parseInt(match[1], 10) === year) {
+      const seq = parseInt(match[2], 10);
+      if (seq > maxSeq) maxSeq = seq;
+    }
+  }
+
+  let nextSeq = Math.max(maxSeq + 1, existingClosure.length + 1);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = `CC-${year}-${String(nextSeq).padStart(5, "0")}`;
+    const dup = await dbClient.permitIssuance.findFirst({
+      where: { documentNumber: candidate },
+      select: { permitIssuanceId: true },
+    });
+    if (!dup) return candidate;
+    nextSeq++;
+  }
+  throw new Error("Unable to generate unique closure certificate number");
 }
 
 function findPaidDate(history: Array<{ toStatus: DbApplicationStatus; createdAt: Date }>): string | null {
@@ -367,7 +391,7 @@ export async function listPermitIssuanceEntries(): Promise<PermitIssuanceLists> 
 
 export async function listPermitIssuanceBucketPaginated(
   bucket: PermitIssuanceBucket,
-  pagination?: { page?: number | string; pageSize?: number | string }
+  pagination?: { page?: number | string; pageSize?: number | string; search?: string }
 ): Promise<PaginatedResult<PermitIssuanceRow>> {
   const { page, pageSize, skip, take } = resolvePagination(pagination);
   const where = { status: PERMIT_ISSUANCE_BUCKET_STATUS[bucket] };
@@ -383,7 +407,21 @@ export async function listPermitIssuanceBucketPaginated(
     prisma.businessApplication.count({ where }),
   ]);
 
-  return buildPaginatedResult(rows.map(toListRow), totalCount, page, pageSize);
+  const mapped = rows.map(toListRow);
+  const query = pagination?.search?.trim().toLowerCase() ?? "";
+  if (query) {
+    const filtered = mapped.filter(
+      (row) =>
+        row.applicationNumber.toLowerCase().includes(query) ||
+        row.businessName.toLowerCase().includes(query) ||
+        row.applicantName.toLowerCase().includes(query) ||
+        row.applicantEmail.toLowerCase().includes(query) ||
+        (row.topNumber ?? "").toLowerCase().includes(query) ||
+        (row.documentNumber ?? "").toLowerCase().includes(query)
+    );
+    return buildPaginatedResult(filtered, filtered.length, page, pageSize);
+  }
+  return buildPaginatedResult(mapped, totalCount, page, pageSize);
 }
 
 export async function getPermitIssuanceDetail(applicationId: string): Promise<PermitIssuanceDetail | null> {
@@ -479,14 +517,16 @@ export async function getPermitIssuanceDetail(applicationId: string): Promise<Pe
       validityPeriod: (() => {
         if (app.applicationType === "CLOSURE") return null;
         if (app.status === "RELEASED" && app.businessRecord?.permitExpirationDate) {
-          return `Valid until December 31, ${new Date(app.businessRecord.permitExpirationDate).getUTCFullYear()}`;
+          const baseIssued = app.permitIssuance?.releasedAt ?? app.permitIssuance?.issuedAt ?? app.createdAt;
+          const validUntil = addOneYearToDate(new Date(baseIssued));
+          return `1 Year (Valid until ${new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric" }).format(validUntil)})`;
         }
         if (app.permitIssuance?.issuedAt) {
           const expiration = resolvePermitExpirationDateForRelease(
             app.applicationType as ApplicationType,
             app.permitIssuance.issuedAt
           );
-          return expiration ? `Valid until December 31, ${expiration.getUTCFullYear()}` : null;
+          return expiration ? `1 Year (Valid until ${new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric" }).format(expiration)})` : null;
         }
         return null;
       })(),
@@ -737,9 +777,10 @@ export async function preparePermitIssuance(
         businessName,
         status: "FOR_RELEASE" as const,
         toPhone,
+        releaseDate: issuance.issuedAt,
       },
     };
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   const smsDelivery = result.smsContext ? await sendReleaseStatusSms(result.smsContext) : null;
   return {
@@ -903,7 +944,7 @@ export async function releasePermitIssuance(
       newApplicationStatus: "RELEASED" as const,
       complianceClosureResult,
     };
-  });
+  }, { timeout: 20_000, maxWait: 10_000 });
 
   return {
     applicationId: result.applicationId,

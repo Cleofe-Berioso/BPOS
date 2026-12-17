@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import { DetailHeader } from "@/components/ui/detail-header";
 import { FormField } from "@/components/ui/form-field";
@@ -25,6 +25,7 @@ import {
   paymentStatusBadgeClass,
 } from "@/components/bplo/bplo-ui-styles";
 import { SectionCard } from "@/components/ui/section-card";
+import { TaxOrderOfPaymentPrintTemplate } from "@/components/print/tax-order-of-payment-template";
 import type { PaginationPageSize } from "@/lib/pagination";
 
 type PaymentStatus = "PENDING" | "VERIFIED" | "RETURNED" | "REJECTED";
@@ -146,6 +147,7 @@ function passFailLabel(status: PaymentStatus): "Pass" | "Returned" | "Rejected" 
 
 export default function BploPaymentVerificationPage() {
   const [rows, setRows] = useState<PaymentVerificationRow[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PaginationPageSize>(25);
   const [totalCount, setTotalCount] = useState(0);
@@ -160,6 +162,7 @@ export default function BploPaymentVerificationPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("PENDING");
   const [selectedRefId, setSelectedRefId] = useState<string | null>(null);
   const [detail, setDetail] = useState<PaymentVerificationDetail | null>(null);
+  const [printingPayment, setPrintingPayment] = useState<PaymentVerificationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [remarks, setRemarks] = useState("");
   const [statusMessage, setStatusMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -176,6 +179,20 @@ export default function BploPaymentVerificationPage() {
     previewUrl: null,
     error: null,
   });
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (row) =>
+        row.applicationNumber.toLowerCase().includes(q) ||
+        row.businessName.toLowerCase().includes(q) ||
+        row.applicantName.toLowerCase().includes(q) ||
+        row.applicantEmail.toLowerCase().includes(q) ||
+        (row.topNumber ?? "").toLowerCase().includes(q) ||
+        row.transactionNumber.toLowerCase().includes(q)
+    );
+  }, [rows, searchQuery]);
 
   useEffect(() => {
     return () => {
@@ -453,37 +470,59 @@ export default function BploPaymentVerificationPage() {
           title="Verification Buckets"
           description="Separate queues for pending, verified, and returned-for-correction payment references."
         >
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("PENDING");
-                setPage(1);
-              }}
-              className={activeTab === "PENDING" ? actionButtonStyles("warning", "sm") : actionButtonStyles("secondary", "sm")}
-            >
-              Pending Verification ({tabCounts.PENDING})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("VERIFIED");
-                setPage(1);
-              }}
-              className={activeTab === "VERIFIED" ? actionButtonStyles("primary", "sm") : actionButtonStyles("secondary", "sm")}
-            >
-              Verified Payments ({tabCounts.VERIFIED})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("RETURNED");
-                setPage(1);
-              }}
-              className={activeTab === "RETURNED" ? actionButtonStyles("warning", "sm") : actionButtonStyles("secondary", "sm")}
-            >
-              Returned for Correction ({tabCounts.RETURNED})
-            </button>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("PENDING");
+                  setPage(1);
+                }}
+                className={activeTab === "PENDING" ? actionButtonStyles("warning", "sm") : actionButtonStyles("secondary", "sm")}
+              >
+                Pending Verification ({tabCounts.PENDING})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("VERIFIED");
+                  setPage(1);
+                }}
+                className={activeTab === "VERIFIED" ? actionButtonStyles("primary", "sm") : actionButtonStyles("secondary", "sm")}
+              >
+                Verified Payments ({tabCounts.VERIFIED})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("RETURNED");
+                  setPage(1);
+                }}
+                className={activeTab === "RETURNED" ? actionButtonStyles("warning", "sm") : actionButtonStyles("secondary", "sm")}
+              >
+                Returned for Correction ({tabCounts.RETURNED})
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 sm:w-80">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search app no., OR no., business, or applicant..."
+                aria-label="Search payment queue"
+                className={`flex-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] ${bploFormControlClass}`}
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className={actionButtonStyles("secondary", "sm")}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
           </div>
         </SectionCard>
 
@@ -503,15 +542,25 @@ export default function BploPaymentVerificationPage() {
         <div className="min-h-0 flex-1 overflow-y-auto">
         <ResponsiveDataTable
           title="Payment Queue"
-          description={loading ? "Loading submitted payment references..." : `${totalCount} record${totalCount === 1 ? "" : "s"} in the selected section.`}
+          description={
+            loading
+              ? "Loading submitted payment references..."
+              : searchQuery
+                ? `${filteredRows.length} matching of ${totalCount} record${totalCount === 1 ? "" : "s"} in the selected section.`
+                : `${totalCount} record${totalCount === 1 ? "" : "s"} in the selected section.`
+          }
           switchAt="xl"
           table={
             loading ? (
               <div className={bploEmptyStateClass}>
                 <LoadingState message="Loading payment references for BPLO review…" compact />
               </div>
-            ) : rows.length === 0 ? (
-              <div className={bploEmptyStateClass}>No records available yet in this section. Submitted payment references will appear here when available.</div>
+            ) : filteredRows.length === 0 ? (
+              <div className={bploEmptyStateClass}>
+                {searchQuery
+                  ? `No payment references matched "${searchQuery}".`
+                  : "No records available yet in this section. Submitted payment references will appear here when available."}
+              </div>
             ) : (
             <table className={bploTableClass}>
               <thead>
@@ -524,7 +573,7 @@ export default function BploPaymentVerificationPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {filteredRows.map((row) => (
                   <tr key={row.paymentReferenceId}>
                     <td>
                       <span className={paymentStatusBadgeClass(row.paymentStatus)}>
@@ -542,7 +591,7 @@ export default function BploPaymentVerificationPage() {
                         }}
                         className={actionButtonStyles("secondary", "sm")}
                       >
-                        Verify
+                        {row.paymentStatus === "VERIFIED" ? "View" : "Verify"}
                       </button>
                     </td>
                   </tr>
@@ -556,11 +605,15 @@ export default function BploPaymentVerificationPage() {
               <div className="p-4">
                 <LoadingState message="Loading payment references for BPLO review…" compact />
               </div>
-            ) : rows.length === 0 ? (
-              <div className="p-4 text-sm text-[var(--ink-muted)]">No records available yet in this section.</div>
+            ) : filteredRows.length === 0 ? (
+              <div className="p-4 text-sm text-[var(--ink-muted)]">
+                {searchQuery
+                  ? `No payment references matched "${searchQuery}".`
+                  : "No records available yet in this section."}
+              </div>
             ) : (
               <div className="space-y-3 p-4">
-                {rows.map((row) => (
+                {filteredRows.map((row) => (
                   <article key={row.paymentReferenceId} className={bploMobileRecordCardClass}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -580,7 +633,7 @@ export default function BploPaymentVerificationPage() {
                         }}
                         className={actionButtonStyles("secondary", "sm")}
                       >
-                        Verify
+                        {row.paymentStatus === "VERIFIED" ? "View" : "Verify"}
                       </button>
                     </div>
                   </article>
@@ -695,7 +748,7 @@ export default function BploPaymentVerificationPage() {
                   helper="Pass for verified, Returned for correction, Pending when under review"
                 />
                 <SummaryTile
-                  label="Required Annual Payment Amount"
+                  label={detail.row.applicationType === "CLOSURE" ? "Required Closure Payment Amount" : "Required Annual Payment Amount"}
                   value={money(detail.top.totalAmount)}
                   helper="Total amount due for payment"
                 />
@@ -710,7 +763,7 @@ export default function BploPaymentVerificationPage() {
                   helper="Assessment settlement status"
                 />
                 <SummaryTile
-                  label="Annual Assessed Amount"
+                  label={detail.row.applicationType === "CLOSURE" ? "Closure Assessed Amount" : "Annual Assessed Amount"}
                   value={money(detail.top.annualAssessedAmount)}
                   helper="Full annual assessment basis"
                 />
@@ -767,6 +820,13 @@ export default function BploPaymentVerificationPage() {
                   >
                     Download Payment Proof
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => setPrintingPayment(detail)}
+                    className={actionButtonStyles("primary", "sm")}
+                  >
+                    Print TOP &amp; Verification Slip
+                  </button>
                 </div>
               </div>
 
@@ -784,6 +844,7 @@ export default function BploPaymentVerificationPage() {
                     value={remarks}
                     onChange={(event) => setRemarks(event.target.value)}
                     rows={3}
+                    maxLength={250}
                     className={bploFormControlClass}
                     placeholder="Add verification notes or return-for-correction reason"
                     readOnly={(detail.row.paymentStatus !== "PENDING" && detail.row.paymentStatus !== "RETURNED") || actionBusy}
@@ -822,20 +883,6 @@ export default function BploPaymentVerificationPage() {
                         : detail.row.paymentStatus.toLowerCase()}{" "}
                       and is now read-only.
                     </p>
-                    {detail.row.paymentStatus === "VERIFIED" ? (
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void sendPaymentReminder();
-                          }}
-                          disabled={actionBusy || reminderSending}
-                          className={actionButtonStyles("secondary", "sm")}
-                        >
-                          {reminderSending ? "Sending Reminder…" : "📧 Resend Gmail Reminder"}
-                        </button>
-                      </div>
-                    ) : null}
                   </div>
                 )}
               </div>
@@ -892,6 +939,88 @@ export default function BploPaymentVerificationPage() {
           </div>
         </div>
       </Modal>
+
+      {printingPayment ? (
+        <TaxOrderOfPaymentPrintTemplate
+          documentTitle="TAX ORDER OF PAYMENT & VERIFICATION SLIP"
+          topNumber={
+            (printingPayment.top.assessmentNumber ?? printingPayment.row.topNumber ?? "PENDING-TOP").replace(/\//g, "")
+          }
+          applicationNumber={printingPayment.row.applicationNumber}
+          businessName={printingPayment.business.businessName}
+          ownerName={printingPayment.applicant.name}
+          applicationType={printingPayment.row.applicationType}
+          paymentMode={
+            printingPayment.row.applicationType === "CLOSURE"
+              ? "Full Payment Required"
+              : printingPayment.top.paymentFrequency
+                ? printingPayment.top.paymentFrequency.replace("_", "-")
+                : "-"
+          }
+          status={printingPayment.top.paymentStatus}
+          issuedAt={formatDateTime(printingPayment.row.submittedAt)}
+          items={(() => {
+            const breakdown: Array<{ id: string; description: string; category: string; amount: number }> = [];
+            if (printingPayment.top.mayorsPermitFee > 0) {
+              breakdown.push({
+                id: "mayors-permit-fee",
+                description: "Mayor's Permit Fee",
+                category: "Permit Fee",
+                amount: printingPayment.top.mayorsPermitFee,
+              });
+            }
+            if (printingPayment.top.regulatoryFees > 0) {
+              breakdown.push({
+                id: "regulatory-fees",
+                description: "Regulatory & Inspection Fees",
+                category: "Regulatory Fee",
+                amount: printingPayment.top.regulatoryFees,
+              });
+            }
+            if (printingPayment.top.additionalCharges > 0) {
+              breakdown.push({
+                id: "additional-charges",
+                description: "Additional Assessed Charges",
+                category: "Assessed Fee",
+                amount: printingPayment.top.additionalCharges,
+              });
+            }
+            if (printingPayment.top.otherCharges > 0) {
+              breakdown.push({
+                id: "other-charges",
+                description: "Other Charges",
+                category: "Assessed Fee",
+                amount: printingPayment.top.otherCharges,
+              });
+            }
+            if (breakdown.length === 0 && printingPayment.row.applicationType !== "CLOSURE") {
+              breakdown.push({
+                id: "annual-assessed",
+                description: "Assessed Permit & Regulatory Fees",
+                category: "TOP Assessment",
+                amount: printingPayment.top.totalAmount,
+              });
+            }
+            return breakdown;
+          })()}
+          closureFee={printingPayment.top.closureCertificateFee}
+          unpaidTaxAmount={printingPayment.top.closurePaymentDues + printingPayment.top.arrears}
+          surchargeAmount={printingPayment.top.surcharge}
+          penaltiesAmount={printingPayment.top.penalties + printingPayment.top.interest}
+          totalAmount={printingPayment.top.totalAmount}
+          remarks={printingPayment.top.remarks}
+          paymentDetails={{
+            method: "Cashier / Official Receipt",
+            referenceNumber: printingPayment.row.transactionNumber,
+            orNumber: printingPayment.row.transactionNumber,
+            amountPaid: printingPayment.row.amountPaid,
+            paidAt: formatDateTime(printingPayment.row.paymentDate),
+            verifiedBy: passFailLabel(printingPayment.row.paymentStatus),
+            remarks: remarks.trim() || printingPayment.row.reviewerRemarks,
+          }}
+          onClose={() => setPrintingPayment(null)}
+        />
+      ) : null}
     </section>
   );
 }

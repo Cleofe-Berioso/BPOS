@@ -66,17 +66,13 @@ describe("TC-RESUB-01 / TC-SMS-RELEASE-01", () => {
 
   it("TC-SMS-RELEASE-01 SMS notification for permit/certificate release", async () => {
     const message = buildReleaseSmsMessage({
-      applicantName: "Juan Dela Cruz",
-      businessName: "Juan Store",
       applicationNumber: "APP-2026-001",
-      status: "FOR_RELEASE",
+      releaseDate: new Date("2026-10-07T00:00:00Z"),
     });
 
-    expect(message).toContain("Juan");
-    expect(message).toContain("Juan Store");
     expect(message).toContain("APP-2026-001");
-    expect(message).toContain("FOR_RELEASE");
-    expect(message).toMatch(/BPLO release instructions/i);
+    expect(message).toMatch(/approved and is ready for release/i);
+    expect(message).toMatch(/claim your permit\/certificate starting/i);
 
     // SMS optional by default: message is still generated and logged as SKIPPED.
     const skipped = await sendReleaseStatusSms({

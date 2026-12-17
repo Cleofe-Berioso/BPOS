@@ -685,7 +685,6 @@ export function generatePaymentReminderEmailHtml(input: PaymentReminderEmailInpu
   const business = escapeHtml(input.businessName || "Registered Business");
   const appNum = escapeHtml(input.applicationNumber);
   const orNum = escapeHtml(input.transactionNumber);
-  const amountStr = `₱ ${input.amountPaid.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const payDate = escapeHtml(input.paymentDate);
   const verDate = escapeHtml(input.verifiedDate);
   const trackingUrl = escapeHtml(input.trackingUrl);
@@ -844,10 +843,6 @@ export function generatePaymentReminderEmailHtml(input: PaymentReminderEmailInpu
               <tr>
                 <td style="padding: 10px 12px; font-weight: 600; color: #475569; border-bottom: 1px solid #e2e8f0;">Official Receipt (OR) No.</td>
                 <td style="padding: 10px 12px; color: #0f172a; border-bottom: 1px solid #e2e8f0; font-weight: 700; font-family: 'Courier New', monospace;">${orNum}</td>
-              </tr>
-              <tr>
-                <td style="padding: 10px 12px; font-weight: 600; color: #475569; border-bottom: 1px solid #e2e8f0;">Total Amount Paid</td>
-                <td style="padding: 10px 12px; color: #0b8754; border-bottom: 1px solid #e2e8f0; font-weight: 700; font-size: 15px;">${amountStr}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 12px; font-weight: 600; color: #475569; border-bottom: 1px solid #e2e8f0;">Payment Date</td>

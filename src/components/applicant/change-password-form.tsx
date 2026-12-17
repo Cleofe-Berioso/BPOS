@@ -7,7 +7,7 @@ import { FormField } from "@/components/ui/form-field";
 import { InfoBanner } from "@/components/ui/info-banner";
 
 const inputClassName =
-  "block w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] py-2.5 pl-3 pr-10 text-sm text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--ink-muted)] focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]";
+  "block w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] py-2.5 pl-3.5 pr-11 text-sm text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--ink-muted)] focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]";
 
 function PasswordInput({
   id,
@@ -42,7 +42,7 @@ function PasswordInput({
       <button
         type="button"
         onClick={onToggleShow}
-        className="absolute inset-y-0 right-0 flex items-center pr-3 text-[var(--ink-muted)] hover:text-[var(--foreground)]"
+        className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-[var(--ink-muted)] hover:text-[var(--foreground)]"
         aria-label={show ? "Hide password" : "Show password"}
       >
         {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -115,8 +115,8 @@ export function ChangePasswordForm() {
       {error ? <InfoBanner title="Unable to update password" description={error} variant="danger" /> : null}
       {success ? <InfoBanner title="Password updated" description={success} variant="success" /> : null}
 
-      <div className="grid gap-4 md:grid-cols-1 lg:max-w-xl">
-        <FormField label="Current Password" htmlFor="current-password" required>
+      <div className="grid items-start gap-4 sm:grid-cols-2 lg:max-w-2xl">
+        <FormField label="Current Password" htmlFor="current-password" required className="sm:col-span-2">
           <PasswordInput
             id="current-password"
             value={currentPassword}

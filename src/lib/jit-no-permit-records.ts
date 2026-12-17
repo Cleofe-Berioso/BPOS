@@ -14,7 +14,7 @@ export interface JitNoPermitRecordRow {
   longitude: number;
   address: string | null;
   createdAt: string;
-  createdBy: { name: string };
+  createdBy: { id?: string; name: string; email?: string };
 }
 
 export async function listJitNoPermitRecordsPaginated(
@@ -22,7 +22,7 @@ export async function listJitNoPermitRecordsPaginated(
   pagination?: { page?: number | string; pageSize?: number | string }
 ): Promise<PaginatedResult<JitNoPermitRecordRow>> {
   const { page, pageSize, skip, take } = resolvePagination(pagination);
-  const where = { createdById };
+  const where = {};
 
   const [records, totalCount] = await Promise.all([
     prisma.jitNoPermitRecord.findMany({
@@ -41,7 +41,7 @@ export async function listJitNoPermitRecordsPaginated(
         address: true,
         createdAt: true,
         createdBy: {
-          select: { name: true },
+          select: { userId: true, name: true, email: true },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -65,7 +65,11 @@ export async function listJitNoPermitRecordsPaginated(
       longitude: record.longitude,
       address: record.address,
       createdAt: record.createdAt.toISOString(),
-      createdBy: record.createdBy,
+      createdBy: {
+        id: record.createdBy?.userId,
+        name: record.createdBy?.name ?? "JIT Inspector",
+        email: record.createdBy?.email,
+      },
     })),
     totalCount,
     page,

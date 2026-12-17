@@ -64,9 +64,6 @@ export default async function InspectionComplianceReportPage({ searchParams }: P
   const totalNonCompliant = rows.filter((r) =>
     r.complianceStatus === "Non-Compliant"
   ).length;
-  const totalPendingReview = rows.filter((r) =>
-    r.complianceStatus === "Pending Review"
-  ).length;
   const pendingVerification = rows.filter((r) =>
     r.inspectionStatus === "Pending Verification"
   ).length;
@@ -74,7 +71,6 @@ export default async function InspectionComplianceReportPage({ searchParams }: P
     total: totalInspections,
     totalCompliant,
     totalNonCompliant,
-    totalPendingReview,
     pendingVerification,
     dateRange: meta.dateRange,
   });
@@ -87,6 +83,8 @@ export default async function InspectionComplianceReportPage({ searchParams }: P
   const csvExportUrl = `/api/superadmin/reports/export?reportType=inspections${currentQuery.toString() ? `&${currentQuery.toString()}` : ""}`;
 
   const resetHref = "/superadmin/reports/print/inspections";
+
+  const allRows = rows as unknown as Record<string, unknown>[];
 
   return (
     <div className="report-print-container mx-auto max-w-[1200px] space-y-6 p-4 sm:p-8">
@@ -182,13 +180,12 @@ export default async function InspectionComplianceReportPage({ searchParams }: P
       </ReportSection>
 
       <ReportSection number={3} title="Summary Statistics" description="Headline inspection and verification counts.">
-      <ReportSummaryCard
+      <ReportSummaryCard reportTitle={meta.title} reportPeriod={meta.dateRange}
         items={[
-          { label: "Total Inspections", value: totalInspections, hint: "Records in scope" },
-          { label: "Compliant", value: totalCompliant, hint: "Marked compliant" },
-          { label: "Non-Compliant", value: totalNonCompliant, hint: "Marked non-compliant" },
-          { label: "Pending BPLO Review", value: totalPendingReview, hint: "Awaiting BPLO review" },
-          { label: "Pending Verification", value: pendingVerification, hint: "Awaiting Department Head" },
+          { label: "Total Inspections", matchingRows: allRows, matchingColumns: COLUMNS, value: totalInspections, hint: "Records in scope" },
+          { label: "Compliant", matchingRows: allRows.filter((r) => r.complianceStatus === "Compliant"), matchingColumns: COLUMNS, value: totalCompliant, hint: "Marked compliant" },
+          { label: "Non-Compliant", matchingRows: allRows.filter((r) => r.complianceStatus === "Non-Compliant"), matchingColumns: COLUMNS, value: totalNonCompliant, hint: "Marked non-compliant" },
+          { label: "Pending Verification", matchingRows: allRows.filter((r) => r.inspectionStatus === "Pending Verification"), matchingColumns: COLUMNS, value: pendingVerification, hint: "Awaiting Department Head" },
         ]}
       />
       </ReportSection>
@@ -208,7 +205,7 @@ export default async function InspectionComplianceReportPage({ searchParams }: P
           description="No inspection records found for the selected filters."
         />
       ) : (
-        <ReportTable
+        <ReportTable reportTitle={meta.title} reportPeriod={meta.dateRange}
           columns={COLUMNS}
           rows={(rows as unknown) as Record<string, unknown>[]}
         />

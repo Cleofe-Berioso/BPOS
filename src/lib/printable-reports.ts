@@ -30,37 +30,37 @@ export interface ReportDateParams {
 
 // ── Date filter parsers ───────────────────────────────────────────────────────
 
-/** Parse ISO date string (YYYY-MM-DD) as start-of-day UTC. Returns undefined if blank or invalid. */
+/** Parse ISO date string (YYYY-MM-DD) as start-of-day in Asia/Manila (UTC+8). Returns undefined if blank or invalid. */
 export function parseDateRangeStart(value?: string): Date | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
-  const parsed = new Date(`${trimmed}T00:00:00.000Z`);
+  const parsed = new Date(`${trimmed}T00:00:00.000+08:00`);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
-/** Parse ISO date string (YYYY-MM-DD) as end-of-day UTC. Returns undefined if blank or invalid. */
+/** Parse ISO date string (YYYY-MM-DD) as end-of-day in Asia/Manila (UTC+8). Returns undefined if blank or invalid. */
 export function parseDateRangeEnd(value?: string): Date | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
-  const parsed = new Date(`${trimmed}T23:59:59.999Z`);
+  const parsed = new Date(`${trimmed}T23:59:59.999+08:00`);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
 // ── Formatters ────────────────────────────────────────────────────────────────
 
 /**
- * Format a date range as a human-readable string.
+ * Format a date range as a human-readable string in Asia/Manila.
  * Returns "All dates" when both params are absent.
  */
 export function formatReportDateRange(dateFrom?: string, dateTo?: string): string {
   if (!dateFrom && !dateTo) return "All dates";
 
   const fmt = (v: string) =>
-    new Date(`${v}T00:00:00.000Z`).toLocaleDateString("en-PH", {
+    new Date(`${v}T00:00:00.000+08:00`).toLocaleDateString("en-PH", {
       year: "numeric",
       month: "long",
       day: "numeric",
-      timeZone: "UTC",
+      timeZone: "Asia/Manila",
     });
 
   if (dateFrom && dateTo) return `${fmt(dateFrom)} – ${fmt(dateTo)}`;
@@ -76,7 +76,7 @@ export function formatReportCurrency(value: number): string {
   })}`;
 }
 
-/** Format a Date (defaults to now) as a locale timestamp string. */
+/** Format a Date (defaults to now) as a locale timestamp string in Asia/Manila. */
 export function formatReportTimestamp(date?: Date): string {
   const d = date ?? new Date();
   return d.toLocaleString("en-PH", {
@@ -86,11 +86,12 @@ export function formatReportTimestamp(date?: Date): string {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    timeZone: "Asia/Manila",
     timeZoneName: "short",
   });
 }
 
-/** Format a Date value for display in report rows (date only). */
+/** Format a Date value for display in report rows (date only in Asia/Manila). */
 export function formatReportDate(date: Date | string | null | undefined): string {
   if (!date) return "-";
   const d = typeof date === "string" ? new Date(date) : date;
@@ -99,24 +100,28 @@ export function formatReportDate(date: Date | string | null | undefined): string
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: "Asia/Manila",
   });
 }
 
-/** Format a month/year as a human-readable reporting period. */
+/** Format a month/year as a human-readable reporting period in Asia/Manila. */
 export function formatMonthYearLabel(month: number, year: number): string {
-  const date = new Date(Date.UTC(year, month - 1, 1));
+  const paddedMonth = String(month).padStart(2, "0");
+  const date = new Date(`${year}-${paddedMonth}-01T00:00:00+08:00`);
   return date.toLocaleDateString("en-PH", {
     month: "long",
     year: "numeric",
-    timeZone: "UTC",
+    timeZone: "Asia/Manila",
   });
 }
 
-/** Inclusive UTC date range for a calendar month (month is 1–12). */
+/** Inclusive Asia/Manila (UTC+8) date range for a calendar month (month is 1–12). */
 export function monthYearToDateRange(month: number, year: number): { start: Date; end: Date } {
   const safeMonth = Math.min(12, Math.max(1, month));
-  const start = new Date(Date.UTC(year, safeMonth - 1, 1, 0, 0, 0, 0));
-  const end = new Date(Date.UTC(year, safeMonth, 0, 23, 59, 59, 999));
+  const paddedMonth = String(safeMonth).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(year, safeMonth, 0)).getUTCDate();
+  const start = new Date(`${year}-${paddedMonth}-01T00:00:00.000+08:00`);
+  const end = new Date(`${year}-${paddedMonth}-${String(lastDay).padStart(2, "0")}T23:59:59.999+08:00`);
   return { start, end };
 }
 
@@ -129,14 +134,18 @@ export function resolveReportMonthYear(params?: { month?: string; year?: string 
   month: number;
   year: number;
 } {
-  const now = new Date();
+  const [manilaYear, manilaMonth] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" })
+    .format(new Date())
+    .split("-")
+    .map((num) => Number.parseInt(num, 10));
+
   const parsedMonth = Number.parseInt(params?.month ?? "", 10);
   const parsedYear = Number.parseInt(params?.year ?? "", 10);
-  const month = parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : now.getUTCMonth() + 1;
+  const month = parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : manilaMonth;
   const year =
-    parsedYear >= 2020 && parsedYear <= now.getUTCFullYear() + 1
+    parsedYear >= 2020 && parsedYear <= manilaYear + 1
       ? parsedYear
-      : now.getUTCFullYear();
+      : manilaYear;
   return { month, year };
 }
 

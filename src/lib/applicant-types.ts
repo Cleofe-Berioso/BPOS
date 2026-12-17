@@ -29,6 +29,7 @@ export type ApplicationStatus =
   | "Paid"
   | "For Release"
   | "Released"
+  | "For Renewal"
   | "Revocation Review"
   | "Revoked"
   | "Returned for Correction"
@@ -99,6 +100,10 @@ export interface ApplicantApplicationRow {
   dateSubmitted: string;
   updatedAt?: string;
   canEdit: boolean;
+  permitIssuedAt?: string | null;
+  permitRenewalStatus?: "FOR_RENEWAL" | "ACTIVE_VALID" | null;
+  renewalEligibleAt?: string | null;
+  daysUntilRenewal?: number | null;
 }
 
 export interface BusinessInfo {
@@ -143,6 +148,7 @@ export interface BusinessInfo {
   maleEmployees: string;
   femaleEmployees: string;
   employeesWithinMunicipality: string;
+  employeesOutsideMunicipality?: string;
   deliveryVehicles: string;
   deliveryVanTruck?: string;
   deliveryMotorcycle?: string;

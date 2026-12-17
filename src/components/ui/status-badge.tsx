@@ -23,6 +23,7 @@ const STATUS_STYLES: Record<ApplicationStatus, string> = {
   Paid: "border-[var(--border-color)] bg-[var(--success-soft)] text-[var(--success)]",
   "For Release": "border-[var(--border-color)] bg-[var(--success-soft)] text-[var(--success)]",
   Released: "border-[var(--border-color)] bg-[var(--muted-surface)] text-[var(--ink-muted)]",
+  "For Renewal": "border-[var(--border-color)] bg-[var(--warning-soft)] text-[var(--warning)]",
   "Revocation Review": "border-[var(--border-color)] bg-[var(--warning-soft)] text-[var(--warning)]",
   Revoked: "border-[var(--border-color)] bg-[var(--danger-soft)] text-[var(--danger)]",
   "Returned for Correction": "border-[var(--border-color)] bg-[var(--danger-soft)] text-[var(--danger)]",
@@ -38,6 +39,7 @@ export function getTrackerIndex(status: ApplicationStatus) {
   if (status === "Returned for Correction" || status === "Rejected") {
     return DISPLAY_STATUS_FLOW.indexOf("Under Review");
   }
+  if (status === "For Renewal") return DISPLAY_STATUS_FLOW.indexOf("Released");
   return DISPLAY_STATUS_FLOW.indexOf(status);
 }
 
@@ -47,6 +49,17 @@ export function getStatusBanner(status: ApplicationStatus) {
       title: "Draft saved",
       description: "This application is not yet submitted. No action is required from BPLO right now.",
       variant: "info" as const,
+    };
+  }
+
+  if (status === "For Renewal") {
+    return {
+      title: "For Renewal (1-Year Permit Term Completed)",
+      description: "One (1) full year has passed since permit issuance. This business permit is now eligible for renewal.",
+      variant: "warning" as const,
+      label: "For Renewal (1-Year Permit Term Completed)",
+      className:
+        "border-[var(--border-color)] bg-[var(--warning-soft)] text-[var(--warning)]",
     };
   }
 

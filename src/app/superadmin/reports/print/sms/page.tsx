@@ -68,6 +68,8 @@ export default async function SmsDeliveryReportPage({ searchParams }: PageProps)
 
   const resetHref = "/superadmin/reports/print/sms";
 
+  const allRows = rows as unknown as Record<string, unknown>[];
+
   return (
     <div className="report-print-container mx-auto max-w-[1200px] space-y-6 p-4 sm:p-8">
       <ReportPageHeader meta={meta} backHref="/superadmin/reports" csvExportUrl={csvExportUrl} />
@@ -145,12 +147,12 @@ export default async function SmsDeliveryReportPage({ searchParams }: PageProps)
       </ReportSection>
 
       <ReportSection number={3} title="Summary Statistics" description="Headline SMS delivery outcomes.">
-      <ReportSummaryCard
+      <ReportSummaryCard reportTitle={meta.title} reportPeriod={meta.dateRange}
         items={[
-          { label: "Total Records", value: rows.length, hint: "SMS attempts logged" },
-          { label: "Sent", value: totalSent, hint: "Successful deliveries" },
-          { label: "Failed", value: totalFailed, hint: "Delivery failures" },
-          { label: "Skipped", value: totalSkipped, hint: "Not sent (disabled / no contact)" },
+          { label: "Total Records", matchingRows: allRows, matchingColumns: COLUMNS, value: rows.length, hint: "SMS attempts logged" },
+          { label: "Sent", matchingRows: allRows.filter((r) => r.status === "SENT"), matchingColumns: COLUMNS, value: totalSent, hint: "Successful deliveries" },
+          { label: "Failed", matchingRows: allRows.filter((r) => r.status === "FAILED"), matchingColumns: COLUMNS, value: totalFailed, hint: "Delivery failures" },
+          { label: "Skipped", matchingRows: allRows.filter((r) => r.status === "SKIPPED"), matchingColumns: COLUMNS, value: totalSkipped, hint: "Not sent (disabled / no contact)" },
         ]}
       />
       </ReportSection>
@@ -161,7 +163,7 @@ export default async function SmsDeliveryReportPage({ searchParams }: PageProps)
           description="No SMS delivery records found for the selected filters."
         />
       ) : (
-        <ReportTable
+        <ReportTable reportTitle={meta.title} reportPeriod={meta.dateRange}
           columns={COLUMNS}
           rows={(rows as unknown) as Record<string, unknown>[]}
         />

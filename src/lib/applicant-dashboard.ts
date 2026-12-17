@@ -14,6 +14,10 @@ export interface ApplicantPermitValidity {
   daysRemaining: number | null;
   isExpired: boolean;
   totalValidityDays: number | null;
+  issuedAt?: string | null;
+  renewalEligibleAt?: string | null;
+  daysUntilRenewal?: number | null;
+  permitRenewalStatus?: "FOR_RENEWAL" | "ACTIVE_VALID" | null;
 }
 
 export interface ApplicantNextAction {
@@ -31,6 +35,7 @@ export interface ApplicantLatestApplicationRow extends ApplicantApplicationRow {
 export interface ApplicantDashboardMetrics {
   summary: {
     totalApplications: number;
+    draftApplications: number;
     pendingApplications: number;
     returnedApplications: number;
     processingApplications: number;
@@ -105,12 +110,23 @@ function buildNextAction(input: {
     };
   }
 
+  if (input.status === ("For Renewal" as ApplicationStatus)) {
+    return {
+      label: "Permit status updated to For Renewal",
+      detail:
+        "One full year has passed since your business permit was issued. Your permit is now eligible and required to be renewed.",
+      href: "/applicant/application/renewal",
+      cta: "Renew Business Permit",
+      variant: "warning",
+    };
+  }
+
   if (input.status === "Released") {
     return {
       label: input.isClosureCertificateReady ? "View or print closure certificate" : "View or print your permit",
       detail: input.isClosureCertificateReady
         ? "Your closure certificate is ready for viewing or printing."
-        : "Your permit is released and ready for viewing or printing.",
+        : "Your permit is released and ready for viewing or printing. Released permits are valid for one (1) year from issuance and automatically update to For Renewal once one year has passed.",
       href: input.isClosureCertificateReady
         ? `/applicant/closure-certificates/${input.applicationId}`
         : `/applicant/permits/${input.applicationId}`,
@@ -147,17 +163,54 @@ const getCachedApplicantDashboardMetrics = cache(async (applicantId: string): Pr
   const activePermitRow = releasedLocations.find(isActivePermitRow) ?? null;
   const expirationDate = activePermitRow?.permitValidUntil ? new Date(activePermitRow.permitValidUntil) : null;
   const now = new Date();
+  const matchingPermitApp = activePermitRow
+    ? applications.find(
+        (item) =>
+          item.applicationNumber === activePermitRow.applicationNumber
+      ) ?? null
+    : null;
 
-  const permitValidity: ApplicantPermitValidity = activePermitRow && expirationDate
+  const issuedDate = matchingPermitApp?.permitIssuedAt
+    ? new Date(matchingPermitApp.permitIssuedAt)
+    : matchingPermitApp?.updatedAt
+      ? new Date(matchingPermitApp.updatedAt)
+      : null;
+  const oneYearDate =
+    issuedDate && !Number.isNaN(issuedDate.getTime()) ? new Date(issuedDate.getTime()) : null;
+  if (oneYearDate) {
+    oneYearDate.setFullYear(oneYearDate.getFullYear() + 1);
+  }
+
+  const isAlreadyExpired = Boolean(expirationDate && expirationDate.getTime() < now.getTime());
+  const effectiveRenewalDate = isAlreadyExpired
+    ? expirationDate
+    : (matchingPermitApp?.renewalEligibleAt
+        ? new Date(matchingPermitApp.renewalEligibleAt)
+        : oneYearDate) ?? expirationDate;
+  const isForRenewal =
+    isAlreadyExpired ||
+    matchingPermitApp?.permitRenewalStatus === "FOR_RENEWAL" ||
+    matchingPermitApp?.status === ("For Renewal" as ApplicationStatus) ||
+    (effectiveRenewalDate ? effectiveRenewalDate.getTime() <= now.getTime() : false);
+  const daysUntilRenewal =
+    !isForRenewal && effectiveRenewalDate
+      ? Math.max(1, Math.ceil((effectiveRenewalDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
+      : 0;
+
+  const permitValidity: ApplicantPermitValidity = activePermitRow && (effectiveRenewalDate || expirationDate)
     ? {
         hasActivePermit: true,
         permitNumber: activePermitRow.permitOrCertificateNumber ?? null,
         applicationNumber: activePermitRow.applicationNumber,
         applicationType: activePermitRow.applicationType,
-        expirationDate: expirationDate.toISOString(),
-        daysRemaining: Math.max(0, Math.ceil((expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))),
-        isExpired: expirationDate.getTime() < now.getTime(),
-        totalValidityDays: Math.max(1, Math.ceil((expirationDate.getTime() - new Date(expirationDate.getFullYear(), 0, 1).getTime()) / (1000 * 60 * 60 * 24))),
+        expirationDate: (effectiveRenewalDate ?? expirationDate)!.toISOString(),
+        daysRemaining: isForRenewal ? 0 : daysUntilRenewal,
+        isExpired: isForRenewal,
+        totalValidityDays: 365,
+        issuedAt: issuedDate && !Number.isNaN(issuedDate.getTime()) ? issuedDate.toISOString() : null,
+        renewalEligibleAt: effectiveRenewalDate ? effectiveRenewalDate.toISOString() : null,
+        daysUntilRenewal,
+        permitRenewalStatus: isForRenewal ? "FOR_RENEWAL" : "ACTIVE_VALID",
       }
     : {
         hasActivePermit: false,
@@ -168,18 +221,25 @@ const getCachedApplicantDashboardMetrics = cache(async (applicantId: string): Pr
         daysRemaining: null,
         isExpired: false,
         totalValidityDays: null,
+        issuedAt: null,
+        renewalEligibleAt: null,
+        daysUntilRenewal: null,
+        permitRenewalStatus: null,
       };
 
   const summary = {
     totalApplications: applications.length,
+    draftApplications: applications.filter((item) => item.status === "Draft").length,
     pendingApplications: applications.filter(
-      (item) => !["Draft", "Released", "Rejected"].includes(item.status)
+      (item) => !["Draft", "Released", "For Renewal", "Rejected"].includes(item.status)
     ).length,
     returnedApplications: applications.filter((item) => item.status === "Returned for Correction").length,
     processingApplications: applications.filter((item) =>
       ["Approved for Payment", "Paid", "For Release"].includes(item.status)
     ).length,
-    releasedPermits: applications.filter((item) => item.status === "Released").length,
+    releasedPermits: applications.filter(
+      (item) => item.status === "Released" || item.status === ("For Renewal" as ApplicationStatus)
+    ).length,
     closureApplications: applications.filter((item) => item.applicationType === "CLOSURE").length,
   };
 

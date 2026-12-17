@@ -5,7 +5,11 @@ import {
   listApplicantApplicationsPaginated,
 } from "@/lib/applications";
 import { StatusBadge } from "@/components/applicant/status-badge";
-import { applicantMobileRecordCardClass, applicantTableClass } from "@/components/applicant/applicant-ui-styles";
+import {
+  applicantFormControlClass,
+  applicantMobileRecordCardClass,
+  applicantTableClass,
+} from "@/components/applicant/applicant-ui-styles";
 import { StatusTracker } from "@/components/applicant/status-tracker";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -16,7 +20,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { actionButtonStyles } from "@/components/ui/action-button";
 
 interface PageProps {
-  searchParams: Promise<{ page?: string; pageSize?: string }>;
+  searchParams: Promise<{ page?: string; pageSize?: string; search?: string }>;
 }
 
 export default async function MyApplicationsPage({ searchParams }: PageProps) {
@@ -39,6 +43,7 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
   const queryParams = {
     page: params.page,
     pageSize: params.pageSize,
+    search: params.search,
   };
 
   return (
@@ -75,9 +80,39 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
         />
       )}
 
+      <SectionCard
+        title="Search Applications"
+        description="Quickly find an application by number, business name, filing type, or workflow status."
+      >
+        <form method="GET" action="/applicant/my-applications" className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          {params.pageSize ? <input type="hidden" name="pageSize" value={params.pageSize} /> : null}
+          <input
+            type="search"
+            name="search"
+            defaultValue={params.search ?? ""}
+            placeholder="Search by application number, business name, type, or status..."
+            aria-label="Search applications"
+            className={`flex-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] ${applicantFormControlClass}`}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" className={actionButtonStyles("primary", "sm")}>
+              Search
+            </button>
+            {params.search ? (
+              <Link
+                href={params.pageSize ? `/applicant/my-applications?pageSize=${params.pageSize}` : "/applicant/my-applications"}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Reset
+              </Link>
+            ) : null}
+          </div>
+        </form>
+      </SectionCard>
+
       <ResponsiveDataTable
         title="Application Records"
-        description={`${applicationResult.totalCount} application${applicationResult.totalCount === 1 ? "" : "s"} on file.`}
+        description={`${applicationResult.totalCount} application${applicationResult.totalCount === 1 ? "" : "s"} ${params.search ? `matching "${params.search}"` : "on file"}.`}
         table={
           <table className={applicantTableClass}>
             <thead>
@@ -93,7 +128,21 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
             <tbody>
               {applications.map((row) => (
                 <tr key={row.id}>
-                  <td><StatusBadge status={row.status} /></td>
+                  <td>
+                    <div className="space-y-1">
+                      <StatusBadge status={row.status} />
+                      {(row.status as string) === "For Renewal" || row.permitRenewalStatus === "FOR_RENEWAL" ? (
+                        <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                          1-Year Term Passed • Ready for Renewal
+                        </p>
+                      ) : row.status === "Released" && row.permitRenewalStatus === "ACTIVE_VALID" && row.renewalEligibleAt ? (
+                        <p className="text-[11px] text-[var(--ink-muted)]">
+                          For Renewal on {new Date(row.renewalEligibleAt).toLocaleDateString("en-PH")}
+                          {typeof row.daysUntilRenewal === "number" ? ` (${row.daysUntilRenewal}d left)` : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                  </td>
                   <td className="font-medium">{row.applicationNumber}</td>
                   <td>{row.businessName}</td>
                   <td>{row.applicationType}</td>
@@ -103,6 +152,14 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
                       <Link href={`/applicant/my-applications/${row.id}`} className={actionButtonStyles("secondary", "sm")}>
                         View
                       </Link>
+                      {(row.status as string) === "For Renewal" || row.permitRenewalStatus === "FOR_RENEWAL" ? (
+                        <Link
+                          href="/applicant/application/renewal"
+                          className={actionButtonStyles("primary", "sm")}
+                        >
+                          Renew Permit
+                        </Link>
+                      ) : null}
                       {row.status === "Draft" ? (
                         <Link
                           href={`/applicant/application/${row.applicationType.toLowerCase()}?applicationId=${row.id}`}
@@ -126,7 +183,9 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
               {applications.length === 0 ? (
                 <tr>
                   <td className="py-6 text-[var(--ink-muted)]" colSpan={6}>
-                    No records available yet. This table will populate as applications are processed.
+                    {params.search
+                      ? `No application records matched "${params.search}".`
+                      : "No records available yet. This table will populate as applications are processed."}
                   </td>
                 </tr>
               ) : null}
@@ -137,8 +196,12 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
           applications.length === 0 ? (
             <div className="p-4">
               <EmptyState
-                title="No records available yet"
-                description="This section will populate as applications are processed."
+                title={params.search ? "No matching applications" : "No records available yet"}
+                description={
+                  params.search
+                    ? `No application records matched "${params.search}".`
+                    : "This section will populate as applications are processed."
+                }
               />
             </div>
           ) : (
@@ -151,8 +214,18 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
                       <p className="mt-1 text-sm font-semibold text-[var(--foreground)] break-words">{row.businessName}</p>
                       <p className="mt-1 text-xs uppercase tracking-wide text-[var(--ink-muted)]">{row.applicationType}</p>
                     </div>
-                    <div className="shrink-0">
+                    <div className="shrink-0 text-right">
                       <StatusBadge status={row.status} />
+                      {(row.status as string) === "For Renewal" || row.permitRenewalStatus === "FOR_RENEWAL" ? (
+                        <p className="mt-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                          1-Year Term Passed • Ready for Renewal
+                        </p>
+                      ) : row.status === "Released" && row.permitRenewalStatus === "ACTIVE_VALID" && row.renewalEligibleAt ? (
+                        <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                          For Renewal on {new Date(row.renewalEligibleAt).toLocaleDateString("en-PH")}
+                          {typeof row.daysUntilRenewal === "number" ? ` (${row.daysUntilRenewal}d left)` : ""}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   <p className="mt-2 text-xs text-[var(--ink-muted)]">Submitted: {row.dateSubmitted}</p>
@@ -163,6 +236,14 @@ export default async function MyApplicationsPage({ searchParams }: PageProps) {
                     >
                       View
                     </Link>
+                    {(row.status as string) === "For Renewal" || row.permitRenewalStatus === "FOR_RENEWAL" ? (
+                      <Link
+                        href="/applicant/application/renewal"
+                        className={`${actionButtonStyles("primary", "sm")} flex-1 sm:flex-initial justify-center text-center`}
+                      >
+                        Renew Permit
+                      </Link>
+                    ) : null}
                     {row.status === "Draft" ? (
                       <Link
                         href={`/applicant/application/${row.applicationType.toLowerCase()}?applicationId=${row.id}`}

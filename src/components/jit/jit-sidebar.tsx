@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, MapPinned, ScanSearch, FileText } from "lucide-react";
+import { LayoutDashboard, MapPinned, ScanSearch, FileText, UserCircle2 } from "lucide-react";
 import {
   PortalSidebarBrand,
   PortalSidebarFooter,
@@ -35,6 +35,7 @@ const JIT_SIDEBAR_ITEMS: SidebarGroup[] = [
     ],
   },
   { label: "Business Map", href: "/jit/business-map" },
+  { label: "Profile", href: "/jit/profile" },
 ];
 
 const SIDEBAR_ICONS = {
@@ -42,6 +43,7 @@ const SIDEBAR_ICONS = {
   "Business Map": MapPinned,
   "Inspect a Business": ScanSearch,
   "No Permit Record": FileText,
+  Profile: UserCircle2,
 } as const;
 
 function renderSidebarLink(

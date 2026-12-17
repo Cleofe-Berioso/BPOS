@@ -70,6 +70,8 @@ export default async function BusinessClosureReportPage({ searchParams }: PagePr
 
   const resetHref = "/superadmin/reports/print/closures";
 
+  const allRows = rows as unknown as Record<string, unknown>[];
+
   return (
     <div className="report-print-container mx-auto max-w-[1200px] space-y-6 p-4 sm:p-8">
       <ReportPageHeader meta={meta} backHref="/superadmin/reports" csvExportUrl={csvExportUrl} />
@@ -147,12 +149,12 @@ export default async function BusinessClosureReportPage({ searchParams }: PagePr
       </ReportSection>
 
       <ReportSection number={3} title="Summary Statistics" description="Headline closure and certificate counts.">
-        <ReportSummaryCard
+        <ReportSummaryCard reportTitle={meta.title} reportPeriod={meta.dateRange}
           items={[
-            { label: "Total Closures", value: rows.length, hint: "Closure applications in scope" },
-            { label: "Pending", value: pendingClosures, hint: "Not yet released or rejected" },
-            { label: "With Certificate", value: withCert, hint: "Certificate record exists" },
-            { label: "Certificate Released", value: releasedCerts, hint: "Exit document completed" },
+            { label: "Total Closures", matchingRows: allRows, matchingColumns: COLUMNS, value: rows.length, hint: "Closure applications in scope" },
+            { label: "Pending", matchingRows: allRows.filter((r) => !["Released", "Rejected"].includes(String(r.closureStatus))), matchingColumns: COLUMNS, value: pendingClosures, hint: "Not yet released or rejected" },
+            { label: "With Certificate", matchingRows: allRows.filter((r) => r.closureCertStatus !== "Not Issued"), matchingColumns: COLUMNS, value: withCert, hint: "Certificate record exists" },
+            { label: "Certificate Released", matchingRows: allRows.filter((r) => r.closureCertStatus === "Released"), matchingColumns: COLUMNS, value: releasedCerts, hint: "Exit document completed" },
           ]}
         />
       </ReportSection>
@@ -161,7 +163,7 @@ export default async function BusinessClosureReportPage({ searchParams }: PagePr
       {rows.length === 0 ? (
         <ReportEmptyState description="No closure applications found for the selected filters." />
       ) : (
-        <ReportTable
+        <ReportTable reportTitle={meta.title} reportPeriod={meta.dateRange}
           caption={`${rows.length.toLocaleString("en-PH")} record${rows.length !== 1 ? "s" : ""}`}
           columns={COLUMNS}
           rows={(rows as unknown) as Record<string, unknown>[]}

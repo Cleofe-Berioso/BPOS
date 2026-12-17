@@ -118,6 +118,7 @@ export function ApplicationVerificationTemplate({
             <VerificationField label="Total Floor Area (sqm)" value={info.totalFloorArea} />
             <VerificationField label="Employees" value={employeeSummary} />
             <VerificationField label="Employees within Municipality" value={info.employeesWithinMunicipality} />
+            <VerificationField label="Residents Not Residing in E.B. Magalona" value={info.employeesOutsideMunicipality || "0"} />
             <VerificationField
               label="Delivery Vehicles"
               value={

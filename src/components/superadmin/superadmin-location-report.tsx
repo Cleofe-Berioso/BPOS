@@ -16,6 +16,10 @@ import { InfoBanner } from "@/components/ui/info-banner";
 import { MapLegendCard } from "@/components/ui/map-legend-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { DASHBOARD_CHART_COLORS } from "@/components/ui/dashboard-chart-card";
+import {
+  ReportRecordViewTrigger,
+  type ReportRecordViewPayload,
+} from "@/components/print/reports/report-record-view-modal";
 
 const LeafletBusinessMap = dynamic(
   () => import("@/components/maps/leaflet-business-map").then((mod) => mod.LeafletBusinessMap),
@@ -71,6 +75,44 @@ function statusClass(status: SuperAdminLocationRow["status"]): string {
   if (status === "VERIFIED") return "ui-badge bg-[var(--success-soft)] text-[var(--success)]";
   if (status === "NEEDS_CORRECTION") return "ui-badge bg-[var(--warning-soft)] text-[var(--warning)]";
   return "ui-badge bg-[var(--info-soft)] text-[var(--info)]";
+}
+
+function buildLocationViewPayload(row: SuperAdminLocationRow): ReportRecordViewPayload {
+  const updated = new Date(row.updatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
+  return {
+    title: row.businessName,
+    subtitle: `Business Location Report • ${row.applicationNumber}`,
+    badge: row.status,
+    summary: {
+      headline: `${row.businessName} (${row.applicationNumber})`,
+      narrative: `Location record is ${row.status} for a ${row.applicationType} filing in ${row.barangay ?? "an unspecified barangay"}, last updated ${updated}.`,
+      kpis: [
+        { label: "Status", value: row.status },
+        { label: "Type", value: row.applicationType },
+        { label: "Barangay", value: row.barangay ?? "-" },
+        { label: "Document No.", value: row.permitOrCertificateNumber ?? "-" },
+      ],
+    },
+    generalInfo: [
+      { label: "Business Name", value: row.businessName },
+      { label: "Application No.", value: row.applicationNumber, mono: true },
+      { label: "Application Type", value: row.applicationType },
+      { label: "Permit / Certificate No.", value: row.permitOrCertificateNumber, mono: true },
+      { label: "Barangay", value: row.barangay },
+      { label: "Record Status", value: row.status },
+    ],
+    details: {
+      fields: [
+        { label: "Latitude", value: row.latitude.toFixed(6), mono: true },
+        { label: "Longitude", value: row.longitude.toFixed(6), mono: true },
+        { label: "Address", value: row.address, fullWidth: true },
+        { label: "Remarks", value: row.remarks, fullWidth: true },
+        { label: "Last Updated", value: updated },
+      ],
+    },
+    actionHref: `/superadmin/applications?search=${encodeURIComponent(row.applicationNumber)}`,
+    actionLabel: "Open in Applications Registry →",
+  };
 }
 
 export function SuperAdminLocationReport({ rows }: { rows: SuperAdminLocationRow[] }) {
@@ -142,6 +184,42 @@ export function SuperAdminLocationReport({ rows }: { rows: SuperAdminLocationRow
                 <p className={superadminSummaryLabelClass}>Total Locations</p>
                 <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--foreground)]">{summary.total}</p>
                 <p className="mt-1 text-sm text-[var(--ink-muted)]">All read-only map records currently stored.</p>
+                <div className="mt-2">
+                  <ReportRecordViewTrigger
+                    size="xs"
+                    payload={{
+                      title: "Total Locations",
+                      subtitle: "Business Location Report",
+                      badge: String(summary.total),
+                      summary: {
+                        headline: `${summary.total} stored location records`,
+                        narrative: `${summary.verified} verified, ${summary.pending} pending, and ${summary.needsCorrection} needing correction.`,
+                        kpis: [
+                          { label: "Total", value: summary.total },
+                          { label: "Verified", value: summary.verified },
+                          { label: "Pending", value: summary.pending },
+                          { label: "Needs Correction", value: summary.needsCorrection },
+                        ],
+                      },
+                      generalInfo: [
+                        { label: "Report", value: "Business Location Report" },
+                        { label: "Mode", value: "Read-only" },
+                        { label: "New / Renewal / Closure", value: `${summary.newCount} / ${summary.renewalCount} / ${summary.closureCount}` },
+                      ],
+                      details: {
+                        fields: [],
+                        breakdownRows: rows.map((r) => ({ ...r })),
+                        breakdownColumns: [
+                          { key: "businessName", label: "Business" },
+                          { key: "applicationNumber", label: "Application No." },
+                          { key: "applicationType", label: "Type" },
+                          { key: "barangay", label: "Barangay" },
+                          { key: "status", label: "Status" },
+                        ],
+                      },
+                    }}
+                  />
+                </div>
               </div>
               <div className={superadminSummaryTileClass}>
                 <p className={superadminSummaryLabelClass}>Status Mix</p>
@@ -260,7 +338,7 @@ export function SuperAdminLocationReport({ rows }: { rows: SuperAdminLocationRow
                           </p>
                           <p className="mt-1 ui-caption">Remarks: {row.remarks ?? "No remarks recorded"}</p>
                           <p className="mt-0.5 ui-caption">
-                            Updated at {new Date(row.updatedAt).toLocaleString("en-PH")}
+                            Updated at {new Date(row.updatedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}
                           </p>
                         </div>
                       </div>
@@ -269,6 +347,9 @@ export function SuperAdminLocationReport({ rows }: { rows: SuperAdminLocationRow
                     <div className="space-y-2 border-t border-[var(--border-color)] pt-3 xl:border-l xl:border-t-0 xl:pl-4 xl:pt-0">
                       <p className="text-sm font-semibold text-[var(--foreground)]">Record Status</p>
                       <span className={statusClass(row.status)}>{row.status}</span>
+                      <div>
+                        <ReportRecordViewTrigger size="xs" payload={buildLocationViewPayload(row)} />
+                      </div>
                       <p className="ui-caption leading-5">
                         View-only monitoring of the current Business Location status.
                       </p>

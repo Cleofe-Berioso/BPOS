@@ -49,18 +49,42 @@ function fieldLocked(lockedFields: Array<keyof BusinessInfo>, key: keyof Busines
   return lockedFields.includes(key);
 }
 
-function fieldClasses(locked: boolean) {
-  return locked
-    ? "w-full text-sm border-[var(--border-color)] bg-[var(--muted-surface)] text-[var(--ink-muted)] shadow-inner"
-    : "w-full text-sm";
+function fieldClasses(locked: boolean): string {
+  if (locked) {
+    return "w-full rounded-[var(--radius-control)] border border-[var(--border-color)] px-3.5 py-2.5 text-sm leading-relaxed cursor-not-allowed bg-[var(--muted-surface)] text-[var(--ink-muted)] shadow-inner";
+  }
+  return "w-full rounded-[var(--radius-control)] border border-[var(--border-color)] px-3.5 py-2.5 text-sm leading-relaxed bg-[var(--surface)] text-[var(--foreground)]";
 }
 
 function LockedHint({ visible }: { visible: boolean }) {
   if (!visible) return null;
   return (
-    <p className="mt-1 ui-caption">
-      Pulled from the existing business record.
+    <p className="mt-1.5 flex items-center gap-1.5 ui-caption">
+      <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
+        Locked
+      </span>
+      <span>Pulled from the existing business record.</span>
     </p>
+  );
+}
+
+function CategoryGroup({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--surface)] p-4 sm:p-5 space-y-4">
+      <div className="border-b border-[var(--border-color)] pb-2.5">
+        <h4 className="text-sm font-semibold text-[var(--foreground)]">{title}</h4>
+        <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{description}</p>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -379,7 +403,6 @@ export function BusinessInformationFields({
           const uniqueNames = Array.from(new Set(names));
           setBusinessBarangayOptions(uniqueNames);
         }
-        // If API returns empty, keep the static fallback already in state.
       })
       .catch(() => {
         // API failed — static fallback is already in state, do nothing.
@@ -423,15 +446,12 @@ export function BusinessInformationFields({
   }, [sameAsMainOffice, sameAsMainOfficeAllowed, mainOfficeBarangayValue, businessBarangayValue, barangayValue, onChange]);
 
   // Backfill country code from label when options first load (e.g. loading a saved draft).
-  // Only depends on the data that actually controls the backfill — not value/onChange refs —
-  // to avoid re-firing on every parent render.
   useEffect(() => {
     if (!selectedMainOfficeCountry || selectedMainOfficeCountryCode || countryOptions.length === 0) return;
     const match = countryOptions.find((option) => option.label === selectedMainOfficeCountry);
     if (match) {
       onChangeRef.current({ ...latestValueRef.current, mainOfficeCountryCode: match.value });
     }
-   
   }, [countryOptions, selectedMainOfficeCountry, selectedMainOfficeCountryCode]);
 
   // Backfill province code from label when options first load.
@@ -441,11 +461,9 @@ export function BusinessInformationFields({
     if (match) {
       onChangeRef.current({ ...latestValueRef.current, mainOfficeProvinceCode: match.value });
     }
-   
   }, [provinceOptions, selectedMainOfficeProvince, selectedMainOfficeProvinceCode]);
 
   // Pin moved: update only coordinates, keep manual address fields intact.
-  // Use refs so the callback is stable and doesn't trigger downstream re-renders.
   const handlePickerChange = useCallback(
     (nextValue: { latitude: number; longitude: number } | null) => {
       if (isMapPinningLocked) {
@@ -460,7 +478,7 @@ export function BusinessInformationFields({
         businessLongitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
       });
     },
-    [isMapPinningLocked] // stable with lock dependency
+    [isMapPinningLocked]
   );
 
   const psgcBarangayOptions: AddressOption[] = [
@@ -475,747 +493,872 @@ export function BusinessInformationFields({
   ];
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <FormField
-        label="Business Type"
-        hint="Select the registered business organization type."
-        required
-        error={fieldErrors.businessType}
+    <div className="space-y-6">
+      <CategoryGroup
+        title="Business Identity & Registration"
+        description="Registered organization type, government registration numbers, and official business name."
       >
-        {fieldLocked(lockedFields, "businessType") ? (
-          <div className="mb-2">
-            <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-              Locked
-            </span>
-          </div>
-        ) : null}
-        <select
-          data-field-key="businessType"
-          aria-label="Business Type"
-          className={fieldClasses(fieldLocked(lockedFields, "businessType"))}
-          value={value.businessType}
-          disabled={fieldLocked(lockedFields, "businessType")}
-            onChange={(event) =>
-            onChange({
-              ...value,
-              businessType: event.target.value as BusinessInfo["businessType"],
-              nationality: resolveNationalityOnBusinessTypeChange(
-                value.businessType,
-                event.target.value as BusinessInfo["businessType"],
-                value.nationality
-              ),
-              corporationNationality: requiresCorporationNationality(
-                event.target.value as BusinessInfo["businessType"]
-              )
-                ? value.corporationNationality
-                : undefined,
-            })
-          }
-        >
-          <option>Sole Proprietorship</option>
-          <option>One Person Corporation</option>
-          <option>Corporation</option>
-          <option>Partnership</option>
-          <option>Cooperative</option>
-        </select>
-        <LockedHint visible={fieldLocked(lockedFields, "businessType")} />
-      </FormField>
-
-      <FormField
-        label={registrationLabel}
-        hint={registrationHelperText}
-        required
-        error={fieldErrors.registrationNumber}
-      >
-        {fieldLocked(lockedFields, "registrationNumber") ? (
-          <div className="mb-2">
-            <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-              Locked
-            </span>
-          </div>
-        ) : null}
-        <input
-          data-field-key="registrationNumber"
-          aria-label={registrationLabel}
-          className={fieldClasses(fieldLocked(lockedFields, "registrationNumber"))}
-          value={value.registrationNumber}
-          disabled={fieldLocked(lockedFields, "registrationNumber")}
-          autoCapitalize="characters"
-          spellCheck={false}
-          inputMode={
-            value.businessType === "Sole Proprietorship" || value.businessType === "Cooperative"
-              ? "numeric"
-              : undefined
-          }
-          maxLength={
-            value.businessType === "Sole Proprietorship"
-              ? Math.max(7, value.registrationNumber?.length || 0)
-              : value.businessType === "Cooperative"
-                ? Math.max(17, value.registrationNumber?.length || 0)
-                : 25
-          }
-          onBlur={() => onFieldBlur?.("registrationNumber")}
-          onChange={(event) => {
-            const formatted = formatRegistrationNumberInput(
-              value.businessType,
-              event.target.value
-            );
-            if (fieldErrors.registrationNumber && formatted !== value.registrationNumber) {
-              onClearFieldError?.("registrationNumber");
-            }
-            onChange({ ...value, registrationNumber: formatted });
-          }}
-        />
-        <LockedHint visible={fieldLocked(lockedFields, "registrationNumber")} />
-      </FormField>
-
-      <FormField
-        label="TIN"
-        hint="Enter 9–15 digits (hyphens optional; stored as digits only)."
-        required
-        error={fieldErrors.tin}
-      >
-        {fieldLocked(lockedFields, "tin") ? (
-          <div className="mb-2">
-            <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-              Locked
-            </span>
-          </div>
-        ) : null}
-          <input
-            data-field-key="tin"
-            aria-label="TIN"
-            className={fieldClasses(fieldLocked(lockedFields, "tin"))}
-            value={value.tin}
-            disabled={fieldLocked(lockedFields, "tin")}
-            inputMode="numeric"
-            maxLength={15}
-            pattern="[0-9]{9,15}"
-            onChange={(event) => onChange({ ...value, tin: event.target.value })}
-          />
-          <LockedHint visible={fieldLocked(lockedFields, "tin")} />
-      </FormField>
-
-      <FormField
-        label="Business Name"
-        hint="Use the exact business name on record."
-        required
-        error={fieldErrors.businessName}
-      >
-        {fieldLocked(lockedFields, "businessName") ? (
-          <div className="mb-2">
-            <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-              Locked
-            </span>
-          </div>
-        ) : null}
-        <input
-          data-field-key="businessName"
-          aria-label="Business Name"
-          className={fieldClasses(fieldLocked(lockedFields, "businessName"))}
-          value={value.businessName}
-          disabled={fieldLocked(lockedFields, "businessName")}
-          autoCapitalize="words"
-          onChange={(event) =>
-            onChange({ ...value, businessName: autoCapitalizeWords(event.target.value) })
-          }
-        />
-        <LockedHint visible={fieldLocked(lockedFields, "businessName")} />
-      </FormField>
-
-      <FormField
-        label="Trade Name"
-        hint="Enter the public-facing trade name."
-        required
-        error={fieldErrors.tradeName}
-      >
-        {fieldLocked(lockedFields, "tradeName") ? (
-          <div className="mb-2">
-            <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-              Locked
-            </span>
-          </div>
-        ) : null}
-        <input
-          data-field-key="tradeName"
-          aria-label="Trade Name"
-          className={fieldClasses(fieldLocked(lockedFields, "tradeName"))}
-          value={value.tradeName}
-          disabled={fieldLocked(lockedFields, "tradeName")}
-          autoCapitalize="words"
-          onChange={(event) =>
-            onChange({ ...value, tradeName: autoCapitalizeWords(event.target.value) })
-          }
-        />
-        <LockedHint visible={fieldLocked(lockedFields, "tradeName")} />
-      </FormField>
-
-      <FormField
-        label={`${ownerRoleLabel} First Name`}
-        hint={`Indicate the authorized ${ownerRoleLabel.toLowerCase()}'s first name.`}
-        required
-        error={fieldErrors.ownerFirstName ?? fieldErrors.ownerName}
-      >
-        {ownerIdentityLocked ? (
-          <div className="mb-2">
-            <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-              Locked
-            </span>
-          </div>
-        ) : null}
-        <input
-          data-field-key="ownerFirstName"
-          aria-label={`${ownerRoleLabel} First Name`}
-          className={fieldClasses(ownerIdentityLocked)}
-          value={value.ownerFirstName ?? ""}
-          disabled={ownerIdentityLocked}
-          autoCapitalize="words"
-          onChange={(event) => {
-            const ownerFirstName = autoCapitalizeWords(event.target.value);
-            onChange({
-              ...value,
-              ownerFirstName,
-              ownerName: formatOwnerName({
-                ownerFirstName,
-                ownerMiddleName: value.ownerMiddleName,
-                ownerLastName: value.ownerSurname,
-                ownerSuffix: value.ownerSuffix,
-                ownerName: value.ownerName,
-              }),
-            });
-          }}
-        />
-        <LockedHint visible={ownerIdentityLocked} />
-      </FormField>
-
-      <FormField
-        label={`${ownerRoleLabel} Middle Name`}
-        hint="Optional. Leave blank if not applicable."
-        error={fieldErrors.ownerMiddleName}
-      >
-        <input
-          data-field-key="ownerMiddleName"
-          aria-label={`${ownerRoleLabel} Middle Name`}
-          className={fieldClasses(ownerIdentityLocked)}
-          value={value.ownerMiddleName ?? ""}
-          disabled={ownerIdentityLocked}
-          autoCapitalize="words"
-          onChange={(event) => {
-            const ownerMiddleName = autoCapitalizeWords(event.target.value);
-            onChange({
-              ...value,
-              ownerMiddleName,
-              ownerName: formatOwnerName({
-                ownerFirstName: value.ownerFirstName,
-                ownerMiddleName,
-                ownerLastName: value.ownerSurname,
-                ownerSuffix: value.ownerSuffix,
-                ownerName: value.ownerName,
-              }),
-            });
-          }}
-        />
-      </FormField>
-
-      <FormField
-        label={`${ownerRoleLabel} Surname`}
-        hint={`Indicate the authorized ${ownerRoleLabel.toLowerCase()}'s surname.`}
-        required
-        error={fieldErrors.ownerSurname ?? fieldErrors.ownerName}
-      >
-        <input
-          data-field-key="ownerSurname"
-          aria-label={`${ownerRoleLabel} Surname`}
-          className={fieldClasses(ownerIdentityLocked)}
-          value={value.ownerSurname ?? ""}
-          disabled={ownerIdentityLocked}
-          autoCapitalize="words"
-          onChange={(event) => {
-            const ownerSurname = autoCapitalizeWords(event.target.value);
-            onChange({
-              ...value,
-              ownerSurname,
-              ownerName: formatOwnerName({
-                ownerFirstName: value.ownerFirstName,
-                ownerMiddleName: value.ownerMiddleName,
-                ownerLastName: ownerSurname,
-                ownerSuffix: value.ownerSuffix,
-                ownerName: value.ownerName,
-              }),
-            });
-          }}
-        />
-      </FormField>
-
-      <FormField
-        label={`${ownerRoleLabel} Suffix`}
-        hint="Optional. Examples: Jr, Sr, III."
-        error={fieldErrors.ownerSuffix}
-      >
-        <input
-          data-field-key="ownerSuffix"
-          aria-label={`${ownerRoleLabel} Suffix`}
-          className={fieldClasses(ownerIdentityLocked)}
-          value={value.ownerSuffix ?? ""}
-          disabled={ownerIdentityLocked}
-          onChange={(event) => {
-            const ownerSuffix = autoCapitalizeWords(event.target.value);
-            onChange({
-              ...value,
-              ownerSuffix,
-              ownerName: formatOwnerName({
-                ownerFirstName: value.ownerFirstName,
-                ownerMiddleName: value.ownerMiddleName,
-                ownerLastName: value.ownerSurname,
-                ownerSuffix,
-                ownerName: value.ownerName,
-              }),
-            });
-          }}
-        />
-      </FormField>
-
-        <FormField
-          label="Sex"
-          hint="Select the owner or president's sex."
-          error={fieldErrors.sex}
-        >
-          {sexLocked ? (
-            <div className="mb-2">
-              <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                Locked
-              </span>
-            </div>
-          ) : null}
-          <select
-            data-field-key="sex"
-            aria-label="Sex"
-            className={fieldClasses(sexLocked)}
-            value={value.sex ?? ""}
-            disabled={sexLocked}
-            onChange={(event) =>
-              onChange({ ...value, sex: event.target.value || undefined })
-            }
-          >
-            <option value="">Not specified</option>
-            {value.sex && !["", "Male", "Female", "Prefer not to say"].includes(value.sex) ? (
-              <option value={value.sex}>{value.sex}</option>
-            ) : null}
-            <option value="Male">Male</option>
-            <option value="Female">Female</option>
-            <option value="Prefer not to say">Prefer not to say</option>
-          </select>
-          <LockedHint visible={sexLocked} />
-        </FormField>
-
-        <FormField
-          label="Nationality"
-          hint="Select the owner/applicant nationality."
-          required
-          error={fieldErrors.nationality}
-        >
-          {nationalityLocked ? (
-            <div className="mb-2">
-              <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                Locked
-              </span>
-            </div>
-          ) : null}
-          <select
-            data-field-key="nationality"
-            aria-label="Nationality"
-            className={fieldClasses(nationalityLocked)}
-            value={value.nationality}
-            disabled={nationalityLocked}
-            onChange={(event) => onChange({ ...value, nationality: event.target.value })}
-          >
-            <option value="" disabled>
-              Select nationality
-            </option>
-            {NATIONALITY_OPTIONS.map((nat) => (
-              <option key={nat} value={nat}>
-                {nat}
-              </option>
-            ))}
-          </select>
-          <LockedHint visible={fieldLocked(lockedFields, "nationality")} />
-        </FormField>
-
-      {showCorporationNationality ? (
-        <FormField
-          label="Corporation Nationality"
-          hint="Indicate whether the corporation is Filipino-owned or foreign-owned."
-          required
-          error={fieldErrors.corporationNationality}
-        >
-          {corporationNationalityLocked ? (
-            <div className="mb-2">
-              <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                Locked
-              </span>
-            </div>
-          ) : null}
-          <select
-            data-field-key="corporationNationality"
-            aria-label="Corporation Nationality"
-            className={fieldClasses(corporationNationalityLocked)}
-            value={value.corporationNationality ?? ""}
-            disabled={corporationNationalityLocked}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                corporationNationality: event.target.value as BusinessInfo["corporationNationality"],
-              })
-            }
-          >
-            <option value="" disabled>
-              Select corporation nationality
-            </option>
-            {value.corporationNationality &&
-            !CORPORATION_NATIONALITY_OPTIONS.includes(value.corporationNationality as any) ? (
-              <option value={value.corporationNationality}>{value.corporationNationality}</option>
-            ) : null}
-            {CORPORATION_NATIONALITY_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-          <LockedHint visible={corporationNationalityLocked} />
-        </FormField>
-      ) : null}
-
-      <FormField
-        label="Email"
-        hint="Use an active email address for notifications."
-        required
-        error={fieldErrors.email}
-      >
-        <input
-          data-field-key="email"
-          type="email"
-          aria-label="Email"
-          className={fieldClasses(fieldLocked(lockedFields, "email"))}
-          value={value.email}
-          disabled={fieldLocked(lockedFields, "email")}
-          onChange={(event) => onChange({ ...value, email: event.target.value })}
-        />
-      </FormField>
-
-      {enableCascadingAddress ? (
-        <>
+        <div className="grid gap-4 md:grid-cols-2 items-start">
           <FormField
-            label="Main Office Country"
-            hint="Main office or mailing address country."
+            label="Business Type"
+            hint="Select the registered business organization type."
             required
-            error={fieldErrors.mainOfficeCountry}
+            error={fieldErrors.businessType}
           >
-            <div data-field-key="mainOfficeCountry">
-            <SearchableSelect
-              ariaLabel="Main Office Country"
-              options={countryOptions}
-              value={value.mainOfficeCountryCode ?? ""}
-              selectedLabel={value.mainOfficeCountry ?? ""}
-              loading={countryLoading}
-              error={countryError}
-              onChange={(nextCountry) => {
-                setManualProvinceEntry(null);
-                setManualCityEntry(null);
-                setManualBarangayEntry(null);
+            <select
+              data-field-key="businessType"
+              aria-label="Business Type"
+              className={fieldClasses(fieldLocked(lockedFields, "businessType"))}
+              value={value.businessType}
+              disabled={fieldLocked(lockedFields, "businessType")}
+              onChange={(event) =>
                 onChange({
                   ...value,
-                  mainOfficeCountry: nextCountry.name,
-                  mainOfficeCountryCode: nextCountry.value,
-                  mainOfficeProvince: "",
-                  mainOfficeProvinceCode: "",
-                  mainOfficeCityMunicipality: "",
-                  mainOfficeBarangay: "",
-                  mainOfficeStreetAddress: "",
+                  businessType: event.target.value as BusinessInfo["businessType"],
+                  nationality: resolveNationalityOnBusinessTypeChange(
+                    value.businessType,
+                    event.target.value as BusinessInfo["businessType"],
+                    value.nationality
+                  ),
+                  corporationNationality: requiresCorporationNationality(
+                    event.target.value as BusinessInfo["businessType"]
+                  )
+                    ? value.corporationNationality
+                    : undefined,
+                })
+              }
+            >
+              <option>Sole Proprietorship</option>
+              <option>One Person Corporation</option>
+              <option>Corporation</option>
+              <option>Partnership</option>
+              <option>Cooperative</option>
+            </select>
+            <LockedHint visible={fieldLocked(lockedFields, "businessType")} />
+          </FormField>
+
+          <FormField
+            label={registrationLabel}
+            hint={registrationHelperText}
+            required
+            error={fieldErrors.registrationNumber}
+          >
+            <input
+              data-field-key="registrationNumber"
+              aria-label={registrationLabel}
+              className={fieldClasses(fieldLocked(lockedFields, "registrationNumber"))}
+              value={value.registrationNumber}
+              disabled={fieldLocked(lockedFields, "registrationNumber")}
+              autoCapitalize="characters"
+              spellCheck={false}
+              inputMode={
+                value.businessType === "Sole Proprietorship" || value.businessType === "Cooperative"
+                  ? "numeric"
+                  : undefined
+              }
+              maxLength={
+                value.businessType === "Sole Proprietorship"
+                  ? Math.max(7, value.registrationNumber?.length || 0)
+                  : value.businessType === "Cooperative"
+                    ? Math.max(17, value.registrationNumber?.length || 0)
+                    : 20
+              }
+              onBlur={() => onFieldBlur?.("registrationNumber")}
+              onChange={(event) => {
+                const formatted = formatRegistrationNumberInput(
+                  value.businessType,
+                  event.target.value
+                );
+                if (fieldErrors.registrationNumber && formatted !== value.registrationNumber) {
+                  onClearFieldError?.("registrationNumber");
+                }
+                onChange({ ...value, registrationNumber: formatted });
+              }}
+            />
+            <LockedHint visible={fieldLocked(lockedFields, "registrationNumber")} />
+          </FormField>
+
+          <FormField
+            label="TIN"
+            hint="Enter 9–15 digits (hyphens optional; stored as digits only)."
+            required
+            error={fieldErrors.tin}
+          >
+            <input
+              data-field-key="tin"
+              aria-label="TIN"
+              className={fieldClasses(fieldLocked(lockedFields, "tin"))}
+              value={value.tin}
+              disabled={fieldLocked(lockedFields, "tin")}
+              inputMode="numeric"
+              maxLength={15}
+              pattern="[0-9]{9,15}"
+              onChange={(event) => onChange({ ...value, tin: event.target.value })}
+            />
+            <LockedHint visible={fieldLocked(lockedFields, "tin")} />
+          </FormField>
+
+          <FormField
+            label="Business Name"
+            hint="Use the exact business name on record."
+            required
+            error={fieldErrors.businessName}
+          >
+            <input
+              data-field-key="businessName"
+              aria-label="Business Name"
+              className={fieldClasses(fieldLocked(lockedFields, "businessName"))}
+              value={value.businessName}
+              maxLength={50}
+              disabled={fieldLocked(lockedFields, "businessName")}
+              autoCapitalize="words"
+              onChange={(event) =>
+                onChange({ ...value, businessName: autoCapitalizeWords(event.target.value) })
+              }
+            />
+            <LockedHint visible={fieldLocked(lockedFields, "businessName")} />
+          </FormField>
+
+          <FormField
+            label="Trade Name"
+            hint="Enter the public-facing trade name."
+            required
+            error={fieldErrors.tradeName}
+          >
+            <input
+              data-field-key="tradeName"
+              aria-label="Trade Name"
+              className={fieldClasses(fieldLocked(lockedFields, "tradeName"))}
+              value={value.tradeName}
+              maxLength={50}
+              disabled={fieldLocked(lockedFields, "tradeName")}
+              autoCapitalize="words"
+              onChange={(event) =>
+                onChange({ ...value, tradeName: autoCapitalizeWords(event.target.value) })
+              }
+            />
+            <LockedHint visible={fieldLocked(lockedFields, "tradeName")} />
+          </FormField>
+
+          {showCorporationNationality ? (
+            <FormField
+              label="Corporation Nationality"
+              hint="Indicate whether the corporation is Filipino-owned or foreign-owned."
+              required
+              error={fieldErrors.corporationNationality}
+            >
+              <select
+                data-field-key="corporationNationality"
+                aria-label="Corporation Nationality"
+                className={fieldClasses(corporationNationalityLocked)}
+                value={value.corporationNationality ?? ""}
+                disabled={corporationNationalityLocked}
+                onChange={(event) =>
+                  onChange({
+                    ...value,
+                    corporationNationality: event.target.value as BusinessInfo["corporationNationality"],
+                  })
+                }
+              >
+                <option value="" disabled>
+                  Select corporation nationality
+                </option>
+                {value.corporationNationality &&
+                !CORPORATION_NATIONALITY_OPTIONS.includes(value.corporationNationality as any) ? (
+                  <option value={value.corporationNationality}>{value.corporationNationality}</option>
+                ) : null}
+                {CORPORATION_NATIONALITY_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+              <LockedHint visible={corporationNationalityLocked} />
+            </FormField>
+          ) : null}
+        </div>
+      </CategoryGroup>
+
+      <CategoryGroup
+        title={`${ownerRoleLabel} Information`}
+        description={`Personal and citizenship details of the authorized ${ownerRoleLabel.toLowerCase()}.`}
+      >
+        <div className="grid gap-4 md:grid-cols-2 items-start">
+          <FormField
+            label={`${ownerRoleLabel} First Name`}
+            hint={`Indicate the authorized ${ownerRoleLabel.toLowerCase()}'s first name.`}
+            required
+            error={fieldErrors.ownerFirstName ?? fieldErrors.ownerName}
+          >
+            <input
+              data-field-key="ownerFirstName"
+              aria-label={`${ownerRoleLabel} First Name`}
+              className={fieldClasses(ownerIdentityLocked)}
+              value={value.ownerFirstName ?? ""}
+              maxLength={50}
+              disabled={ownerIdentityLocked}
+              autoCapitalize="words"
+              onChange={(event) => {
+                const ownerFirstName = autoCapitalizeWords(event.target.value);
+                onChange({
+                  ...value,
+                  ownerFirstName,
+                  ownerName: formatOwnerName({
+                    ownerFirstName,
+                    ownerMiddleName: value.ownerMiddleName,
+                    ownerLastName: value.ownerSurname,
+                    ownerSuffix: value.ownerSuffix,
+                    ownerName: value.ownerName,
+                  }),
                 });
               }}
-              disabled={fieldLocked(lockedFields, "mainOfficeCountry")}
-              placeholder="Select country"
             />
-            </div>
+            <LockedHint visible={ownerIdentityLocked} />
           </FormField>
 
           <FormField
-            label="Main Office Province / State"
-            hint={
-              isProvinceManual
-                ? "Enter province, state, or region for main office address."
-                : "Select province/state for main office address."
-            }
-            required
-            error={fieldErrors.mainOfficeProvince}
+            label={`${ownerRoleLabel} Middle Name`}
+            hint="Optional. Leave blank if not applicable."
+            error={fieldErrors.ownerMiddleName}
           >
-            <div data-field-key="mainOfficeProvince" className="space-y-1.5">
-              {isProvinceManual ? (
-                <input
-                  type="text"
-                  data-field-key="mainOfficeProvince"
-                  aria-label="Main Office Province / State"
-                  className={fieldClasses(fieldLocked(lockedFields, "mainOfficeProvince"))}
-                  value={value.mainOfficeProvince ?? ""}
-                  placeholder={
-                    !hasMainOfficeCountry
-                      ? "Select country first"
-                      : "Enter province, state, or region"
-                  }
-                  disabled={fieldLocked(lockedFields, "mainOfficeProvince") || !hasMainOfficeCountry}
-                  onChange={(event) => {
-                    setManualCityEntry(null);
-                    setManualBarangayEntry(null);
-                    onChange({
-                      ...value,
-                      mainOfficeProvince: event.target.value,
-                      mainOfficeProvinceCode: "",
-                    });
-                  }}
-                />
-              ) : (
-                <SearchableSelect
-                  ariaLabel="Main Office Province / State"
-                  options={provinceOptions}
-                  value={value.mainOfficeProvinceCode ?? ""}
-                  selectedLabel={value.mainOfficeProvince ?? ""}
-                  loading={provinceLoading}
-                  error={provinceError}
-                  onChange={(nextProvince) => {
-                    setManualCityEntry(null);
-                    setManualBarangayEntry(null);
-                    onChange({
-                      ...value,
-                      mainOfficeProvince: nextProvince.name,
-                      mainOfficeProvinceCode: nextProvince.value,
-                      mainOfficeCityMunicipality: "",
-                      mainOfficeBarangay: "",
-                      mainOfficeStreetAddress: "",
-                    });
-                  }}
-                  disabled={fieldLocked(lockedFields, "mainOfficeProvince") || !hasMainOfficeCountry}
-                  placeholder={!hasMainOfficeCountry ? "Select country first" : "Select province/state"}
-                />
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                {hasMainOfficeCountry && !provinceLoading && provinceOptions.length === 0 ? (
-                  <span className="text-[var(--ink-muted)]">
-                    No places listed under this country. You can enter text manually.
-                  </span>
-                ) : provinceError ? (
-                  <span className="text-[var(--danger,#dc2626)]">
-                    Unable to load places for this country. You can enter text manually.
-                  </span>
-                ) : null}
-
-                {provinceOptions.length > 0 && !fieldLocked(lockedFields, "mainOfficeProvince") ? (
-                  isProvinceManual ? (
-                    <button
-                      type="button"
-                      onClick={() => setManualProvinceEntry(false)}
-                      className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
-                    >
-                      Choose from list
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setManualProvinceEntry(true)}
-                      className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
-                    >
-                      Can&apos;t find in list? Enter text manually
-                    </button>
-                  )
-                ) : null}
-              </div>
-            </div>
+            <input
+              data-field-key="ownerMiddleName"
+              aria-label={`${ownerRoleLabel} Middle Name`}
+              className={fieldClasses(ownerIdentityLocked)}
+              value={value.ownerMiddleName ?? ""}
+              maxLength={50}
+              disabled={ownerIdentityLocked}
+              autoCapitalize="words"
+              onChange={(event) => {
+                const ownerMiddleName = autoCapitalizeWords(event.target.value);
+                onChange({
+                  ...value,
+                  ownerMiddleName,
+                  ownerName: formatOwnerName({
+                    ownerFirstName: value.ownerFirstName,
+                    ownerMiddleName,
+                    ownerLastName: value.ownerSurname,
+                    ownerSuffix: value.ownerSuffix,
+                    ownerName: value.ownerName,
+                  }),
+                });
+              }}
+            />
+            <LockedHint visible={ownerIdentityLocked} />
           </FormField>
 
           <FormField
-            label="Main Office City / Municipality"
-            hint={
-              isCityManual
-                ? "Enter city or municipality for main office address."
-                : "Select city/municipality for main office address."
-            }
+            label={`${ownerRoleLabel} Surname`}
+            hint={`Indicate the authorized ${ownerRoleLabel.toLowerCase()}'s surname.`}
             required
-            error={fieldErrors.mainOfficeCityMunicipality}
+            error={fieldErrors.ownerSurname ?? fieldErrors.ownerName}
           >
-            <div data-field-key="mainOfficeCityMunicipality" className="space-y-1.5">
-              {isCityManual ? (
-                <input
-                  type="text"
-                  data-field-key="mainOfficeCityMunicipality"
-                  aria-label="Main Office City / Municipality"
-                  className={fieldClasses(fieldLocked(lockedFields, "mainOfficeCityMunicipality"))}
-                  value={value.mainOfficeCityMunicipality ?? ""}
-                  placeholder={
-                    !hasMainOfficeCountry
-                      ? "Select country first"
-                      : !hasMainOfficeProvince
-                        ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
-                        : "Enter city or municipality"
-                  }
-                  disabled={
-                    fieldLocked(lockedFields, "mainOfficeCityMunicipality") ||
-                    !hasMainOfficeCountry ||
-                    !hasMainOfficeProvince
-                  }
-                  onChange={(event) => {
-                    setManualBarangayEntry(null);
-                    onChange({
-                      ...value,
-                      mainOfficeCityMunicipality: event.target.value,
-                    });
-                  }}
-                />
-              ) : (
-                <SearchableSelect
-                  ariaLabel="Main Office City / Municipality"
-                  options={cityOptions}
-                  value={selectedMainOfficeCityCode ?? value.mainOfficeCityMunicipality ?? ""}
-                  selectedLabel={value.mainOfficeCityMunicipality ?? ""}
-                  loading={cityLoading}
-                  error={cityError}
-                  onChange={(nextCityMunicipality) => {
-                    setManualBarangayEntry(null);
-                    onChange({
-                      ...value,
-                      mainOfficeCityMunicipality: nextCityMunicipality.name,
-                      mainOfficeBarangay: "",
-                      mainOfficeStreetAddress: "",
-                    });
-                  }}
-                  disabled={
-                    fieldLocked(lockedFields, "mainOfficeCityMunicipality") ||
-                    !hasMainOfficeCountry ||
-                    !hasMainOfficeProvince
-                  }
-                  placeholder={
-                    !hasMainOfficeCountry
-                      ? "Select country first"
-                      : !hasMainOfficeProvince
-                        ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
-                        : "Select city/municipality"
-                  }
-                />
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                {hasMainOfficeProvince && !cityLoading && cityOptions.length === 0 && !isProvinceManual ? (
-                  <span className="text-[var(--ink-muted)]">
-                    No cities listed for this province/state. You can enter text manually.
-                  </span>
-                ) : cityError && !isProvinceManual ? (
-                  <span className="text-[var(--danger,#dc2626)]">
-                    Unable to load cities for this location. You can enter text manually.
-                  </span>
-                ) : null}
-
-                {cityOptions.length > 0 && !isProvinceManual && !fieldLocked(lockedFields, "mainOfficeCityMunicipality") ? (
-                  isCityManual ? (
-                    <button
-                      type="button"
-                      onClick={() => setManualCityEntry(false)}
-                      className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
-                    >
-                      Choose from list
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setManualCityEntry(true)}
-                      className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
-                    >
-                      Can&apos;t find in list? Enter text manually
-                    </button>
-                  )
-                ) : null}
-              </div>
-            </div>
+            <input
+              data-field-key="ownerSurname"
+              aria-label={`${ownerRoleLabel} Surname`}
+              className={fieldClasses(ownerIdentityLocked)}
+              value={value.ownerSurname ?? ""}
+              maxLength={50}
+              disabled={ownerIdentityLocked}
+              autoCapitalize="words"
+              onChange={(event) => {
+                const ownerSurname = autoCapitalizeWords(event.target.value);
+                onChange({
+                  ...value,
+                  ownerSurname,
+                  ownerName: formatOwnerName({
+                    ownerFirstName: value.ownerFirstName,
+                    ownerMiddleName: value.ownerMiddleName,
+                    ownerLastName: ownerSurname,
+                    ownerSuffix: value.ownerSuffix,
+                    ownerName: value.ownerName,
+                  }),
+                });
+              }}
+            />
+            <LockedHint visible={ownerIdentityLocked} />
           </FormField>
 
-          {hasMainOfficeCountry && isMainOfficePhilippines ? (
-            <FormField
-              label="Main Office Barangay"
-              hint={
-                isBarangayManual
-                  ? "Enter barangay for Philippine main office address."
-                  : "Barangay is required for Philippine main office addresses."
+          <FormField
+            label={`${ownerRoleLabel} Suffix`}
+            hint="Optional. Examples: Jr, Sr, III."
+            error={fieldErrors.ownerSuffix}
+          >
+            <input
+              data-field-key="ownerSuffix"
+              aria-label={`${ownerRoleLabel} Suffix`}
+              className={fieldClasses(ownerIdentityLocked)}
+              value={value.ownerSuffix ?? ""}
+              maxLength={10}
+              disabled={ownerIdentityLocked}
+              onChange={(event) => {
+                const ownerSuffix = autoCapitalizeWords(event.target.value);
+                onChange({
+                  ...value,
+                  ownerSuffix,
+                  ownerName: formatOwnerName({
+                    ownerFirstName: value.ownerFirstName,
+                    ownerMiddleName: value.ownerMiddleName,
+                    ownerLastName: value.ownerSurname,
+                    ownerSuffix,
+                    ownerName: value.ownerName,
+                  }),
+                });
+              }}
+            />
+            <LockedHint visible={ownerIdentityLocked} />
+          </FormField>
+
+          <FormField
+            label="Sex"
+            hint="Select the owner or president's sex."
+            error={fieldErrors.sex}
+          >
+            <select
+              data-field-key="sex"
+              aria-label="Sex"
+              className={fieldClasses(sexLocked)}
+              value={value.sex ?? ""}
+              disabled={sexLocked}
+              onChange={(event) =>
+                onChange({ ...value, sex: event.target.value || undefined })
               }
-              required
-              error={fieldErrors.mainOfficeBarangay}
             >
-              <div data-field-key="mainOfficeBarangay" className="space-y-1.5">
-                {isBarangayManual ? (
-                  <input
-                    type="text"
-                    data-field-key="mainOfficeBarangay"
-                    aria-label="Main Office Barangay"
-                    className={fieldClasses(fieldLocked(lockedFields, "mainOfficeBarangay"))}
-                    value={value.mainOfficeBarangay ?? ""}
-                    placeholder={
-                      !hasMainOfficeCountry
-                        ? "Select country first"
-                        : !hasMainOfficeProvince
-                          ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
-                          : !hasMainOfficeCity
-                            ? (isCityManual ? "Enter city/municipality first" : "Select city/municipality first")
-                            : "Enter barangay"
-                    }
-                    disabled={
-                      fieldLocked(lockedFields, "mainOfficeBarangay") ||
-                      !hasMainOfficeCountry ||
-                      !hasMainOfficeProvince ||
-                      !hasMainOfficeCity
-                    }
-                    onChange={(event) => {
-                      const brgy = event.target.value;
+              <option value="">Not specified</option>
+              {value.sex && !["", "Male", "Female", "Prefer not to say"].includes(value.sex) ? (
+                <option value={value.sex}>{value.sex}</option>
+              ) : null}
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+            <LockedHint visible={sexLocked} />
+          </FormField>
+
+          <FormField
+            label="Nationality"
+            hint="Select the owner/applicant nationality."
+            required
+            error={fieldErrors.nationality}
+          >
+            <select
+              data-field-key="nationality"
+              aria-label="Nationality"
+              className={fieldClasses(nationalityLocked)}
+              value={value.nationality}
+              disabled={nationalityLocked}
+              onChange={(event) => onChange({ ...value, nationality: event.target.value })}
+            >
+              <option value="" disabled>
+                Select nationality
+              </option>
+              {NATIONALITY_OPTIONS.map((nat) => (
+                <option key={nat} value={nat}>
+                  {nat}
+                </option>
+              ))}
+            </select>
+            <LockedHint visible={fieldLocked(lockedFields, "nationality")} />
+          </FormField>
+        </div>
+      </CategoryGroup>
+
+      <CategoryGroup
+        title="Contact Information"
+        description="Active email and contact numbers for official application updates and notifications."
+      >
+        <div className="grid gap-4 md:grid-cols-2 items-start">
+          <FormField
+            label="Email"
+            hint="Use an active email address for notifications."
+            required
+            error={fieldErrors.email}
+          >
+            <input
+              data-field-key="email"
+              type="email"
+              aria-label="Email"
+              className={fieldClasses(fieldLocked(lockedFields, "email"))}
+              value={value.email}
+              maxLength={255}
+              disabled={fieldLocked(lockedFields, "email")}
+              onChange={(event) => onChange({ ...value, email: event.target.value })}
+            />
+          </FormField>
+
+          <FormField
+            label="Mobile Number"
+            hint={PH_MOBILE_HINT}
+            required
+            error={fieldErrors.phone || localPhoneError || undefined}
+          >
+            <input
+              data-field-key="phone"
+              aria-label="Mobile Number"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              pattern="^09\d{9}$"
+              maxLength={11}
+              className={fieldClasses(fieldLocked(lockedFields, "phone"))}
+              value={value.phone}
+              disabled={fieldLocked(lockedFields, "phone")}
+              onKeyDown={(event) => handlePhMobileKeyDown(event)}
+              onBeforeInput={(event) =>
+                handlePhMobileBeforeInput(event.nativeEvent as InputEvent)
+              }
+              onChange={(event) => {
+                const raw = event.target.value;
+                const phone = sanitizePhMobileInput(raw);
+                onChange({ ...value, phone });
+
+                if (!phone) {
+                  setLocalPhoneError(null);
+                  onClearFieldError?.("phone");
+                } else if (phone.length === 11) {
+                  if (/^09\d{9}$/.test(phone)) {
+                    setLocalPhoneError(null);
+                    onClearFieldError?.("phone");
+                  } else {
+                    setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
+                    onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
+                  }
+                } else if (!phone.startsWith("09") && (phone.length >= 2 || (phone.length === 1 && phone !== "0"))) {
+                  setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
+                  onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
+                } else if (fieldErrors.phone || localPhoneError) {
+                  setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
+                  onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
+                }
+              }}
+              onPaste={(event) => {
+                event.preventDefault();
+                const phone = sanitizePhMobileInput(event.clipboardData.getData("text"));
+                onChange({ ...value, phone });
+                if (phone.length === 11 && /^09\d{9}$/.test(phone)) {
+                  setLocalPhoneError(null);
+                  onClearFieldError?.("phone");
+                } else {
+                  setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
+                  onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
+                }
+              }}
+              onBlur={() => {
+                if (value.phone && !/^09\d{9}$/.test(value.phone)) {
+                  setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
+                  onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
+                }
+                onFieldBlur?.("phone");
+              }}
+            />
+          </FormField>
+
+          <FormField
+            label="Telephone Number"
+            hint="Optional landline or office number, if applicable."
+            error={fieldErrors.telephone}
+          >
+            <input
+              data-field-key="telephone"
+              aria-label="Telephone Number"
+              className={fieldClasses(fieldLocked(lockedFields, "telephone"))}
+              value={value.telephone ?? ""}
+              maxLength={20}
+              disabled={fieldLocked(lockedFields, "telephone")}
+              onChange={(event) => onChange({ ...value, telephone: event.target.value })}
+            />
+          </FormField>
+        </div>
+      </CategoryGroup>
+
+      <CategoryGroup
+        title="Main Office Address"
+        description="Official principal office or mailing address of the business."
+      >
+        <div className="grid gap-4 md:grid-cols-2 items-start">
+          {enableCascadingAddress ? (
+            <>
+              <FormField
+                label="Main Office Country"
+                hint="Main office or mailing address country."
+                required
+                error={fieldErrors.mainOfficeCountry}
+              >
+                <div data-field-key="mainOfficeCountry">
+                  <SearchableSelect
+                    ariaLabel="Main Office Country"
+                    options={countryOptions}
+                    value={value.mainOfficeCountryCode ?? ""}
+                    selectedLabel={value.mainOfficeCountry ?? ""}
+                    loading={countryLoading}
+                    error={countryError}
+                    onChange={(nextCountry) => {
+                      setManualProvinceEntry(null);
+                      setManualCityEntry(null);
+                      setManualBarangayEntry(null);
                       onChange({
                         ...value,
-                        mainOfficeBarangay: brgy,
-                        ...(value.sameAsMainOffice && sameAsMainOfficeAllowed
-                          ? {
-                              businessBarangay: normalizeEbMagalonaBarangayName(brgy),
-                              barangay: normalizeEbMagalonaBarangayName(brgy),
-                              businessAddress: buildEbMagalonaBusinessAddress({
-                                barangay: normalizeEbMagalonaBarangayName(brgy),
-                                streetAddress: value.businessStreetAddress,
-                              }),
-                            }
-                          : {}),
+                        mainOfficeCountry: nextCountry.name,
+                        mainOfficeCountryCode: nextCountry.value,
+                        mainOfficeProvince: "",
+                        mainOfficeProvinceCode: "",
+                        mainOfficeCityMunicipality: "",
+                        mainOfficeBarangay: "",
                         mainOfficeStreetAddress: "",
                       });
                     }}
+                    disabled={fieldLocked(lockedFields, "mainOfficeCountry")}
+                    placeholder="Select country"
                   />
-                ) : (
-                  <SearchableSelect
-                    ariaLabel="Main Office Barangay"
-                    options={barangayOptions}
-                    value={value.mainOfficeBarangay ?? ""}
-                    selectedLabel={value.mainOfficeBarangay ?? ""}
-                    loading={barangayLoading}
-                    error={barangayError}
-                    onChange={(nextBarangay) =>
-                      onChange({
-                        ...value,
-                        mainOfficeBarangay: nextBarangay.name,
-                        ...(value.sameAsMainOffice && sameAsMainOfficeAllowed
-                          ? {
-                              businessBarangay: normalizeEbMagalonaBarangayName(nextBarangay.name),
-                              barangay: normalizeEbMagalonaBarangayName(nextBarangay.name),
-                              businessAddress: buildEbMagalonaBusinessAddress({
-                                barangay: normalizeEbMagalonaBarangayName(nextBarangay.name),
-                                streetAddress: value.businessStreetAddress,
-                              }),
-                            }
-                          : {}),
-                        mainOfficeStreetAddress: "",
-                      })
-                    }
+                </div>
+              </FormField>
+
+              <FormField
+                label="Main Office Province / State"
+                hint={
+                  isProvinceManual
+                    ? "Enter province, state, or region for main office address."
+                    : "Select province/state for main office address."
+                }
+                required
+                error={fieldErrors.mainOfficeProvince}
+              >
+                <div data-field-key="mainOfficeProvince" className="space-y-1.5">
+                  {isProvinceManual ? (
+                    <input
+                      type="text"
+                      data-field-key="mainOfficeProvince"
+                      aria-label="Main Office Province / State"
+                      className={fieldClasses(fieldLocked(lockedFields, "mainOfficeProvince"))}
+                      value={value.mainOfficeProvince ?? ""}
+                      maxLength={50}
+                      placeholder={
+                        !hasMainOfficeCountry
+                          ? "Select country first"
+                          : "Enter province, state, or region"
+                      }
+                      disabled={fieldLocked(lockedFields, "mainOfficeProvince") || !hasMainOfficeCountry}
+                      onChange={(event) => {
+                        setManualCityEntry(null);
+                        setManualBarangayEntry(null);
+                        onChange({
+                          ...value,
+                          mainOfficeProvince: event.target.value,
+                          mainOfficeProvinceCode: "",
+                        });
+                      }}
+                    />
+                  ) : (
+                    <SearchableSelect
+                      ariaLabel="Main Office Province / State"
+                      options={provinceOptions}
+                      value={value.mainOfficeProvinceCode ?? ""}
+                      selectedLabel={value.mainOfficeProvince ?? ""}
+                      loading={provinceLoading}
+                      error={provinceError}
+                      onChange={(nextProvince) => {
+                        setManualCityEntry(null);
+                        setManualBarangayEntry(null);
+                        onChange({
+                          ...value,
+                          mainOfficeProvince: nextProvince.name,
+                          mainOfficeProvinceCode: nextProvince.value,
+                          mainOfficeCityMunicipality: "",
+                          mainOfficeBarangay: "",
+                          mainOfficeStreetAddress: "",
+                        });
+                      }}
+                      disabled={fieldLocked(lockedFields, "mainOfficeProvince") || !hasMainOfficeCountry}
+                      placeholder={!hasMainOfficeCountry ? "Select country first" : "Select province/state"}
+                    />
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                    {hasMainOfficeCountry && !provinceLoading && provinceOptions.length === 0 ? (
+                      <span className="text-[var(--ink-muted)]">
+                        No places listed under this country. You can enter text manually.
+                      </span>
+                    ) : provinceError ? (
+                      <span className="text-[var(--danger,#dc2626)]">
+                        Unable to load places for this country. You can enter text manually.
+                      </span>
+                    ) : null}
+
+                    {provinceOptions.length > 0 && !fieldLocked(lockedFields, "mainOfficeProvince") ? (
+                      isProvinceManual ? (
+                        <button
+                          type="button"
+                          onClick={() => setManualProvinceEntry(false)}
+                          className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
+                        >
+                          Choose from list
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setManualProvinceEntry(true)}
+                          className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
+                        >
+                          Can&apos;t find in list? Enter text manually
+                        </button>
+                      )
+                    ) : null}
+                  </div>
+                </div>
+              </FormField>
+
+              <FormField
+                label="Main Office City / Municipality"
+                hint={
+                  isCityManual
+                    ? "Enter city or municipality for main office address."
+                    : "Select city/municipality for main office address."
+                }
+                required
+                error={fieldErrors.mainOfficeCityMunicipality}
+              >
+                <div data-field-key="mainOfficeCityMunicipality" className="space-y-1.5">
+                  {isCityManual ? (
+                    <input
+                      type="text"
+                      data-field-key="mainOfficeCityMunicipality"
+                      aria-label="Main Office City / Municipality"
+                      className={fieldClasses(fieldLocked(lockedFields, "mainOfficeCityMunicipality"))}
+                      value={value.mainOfficeCityMunicipality ?? ""}
+                      maxLength={50}
+                      placeholder={
+                        !hasMainOfficeCountry
+                          ? "Select country first"
+                          : !hasMainOfficeProvince
+                            ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
+                            : "Enter city or municipality"
+                      }
+                      disabled={
+                        fieldLocked(lockedFields, "mainOfficeCityMunicipality") ||
+                        !hasMainOfficeCountry ||
+                        !hasMainOfficeProvince
+                      }
+                      onChange={(event) => {
+                        setManualBarangayEntry(null);
+                        onChange({
+                          ...value,
+                          mainOfficeCityMunicipality: event.target.value,
+                        });
+                      }}
+                    />
+                  ) : (
+                    <SearchableSelect
+                      ariaLabel="Main Office City / Municipality"
+                      options={cityOptions}
+                      value={selectedMainOfficeCityCode ?? value.mainOfficeCityMunicipality ?? ""}
+                      selectedLabel={value.mainOfficeCityMunicipality ?? ""}
+                      loading={cityLoading}
+                      error={cityError}
+                      onChange={(nextCityMunicipality) => {
+                        setManualBarangayEntry(null);
+                        onChange({
+                          ...value,
+                          mainOfficeCityMunicipality: nextCityMunicipality.name,
+                          mainOfficeBarangay: "",
+                          mainOfficeStreetAddress: "",
+                        });
+                      }}
+                      disabled={
+                        fieldLocked(lockedFields, "mainOfficeCityMunicipality") ||
+                        !hasMainOfficeCountry ||
+                        !hasMainOfficeProvince
+                      }
+                      placeholder={
+                        !hasMainOfficeCountry
+                          ? "Select country first"
+                          : !hasMainOfficeProvince
+                            ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
+                            : "Select city/municipality"
+                      }
+                    />
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                    {hasMainOfficeProvince && !cityLoading && cityOptions.length === 0 && !isProvinceManual ? (
+                      <span className="text-[var(--ink-muted)]">
+                        No cities listed for this province/state. You can enter text manually.
+                      </span>
+                    ) : cityError && !isProvinceManual ? (
+                      <span className="text-[var(--danger,#dc2626)]">
+                        Unable to load cities for this location. You can enter text manually.
+                      </span>
+                    ) : null}
+
+                    {cityOptions.length > 0 && !isProvinceManual && !fieldLocked(lockedFields, "mainOfficeCityMunicipality") ? (
+                      isCityManual ? (
+                        <button
+                          type="button"
+                          onClick={() => setManualCityEntry(false)}
+                          className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
+                        >
+                          Choose from list
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setManualCityEntry(true)}
+                          className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
+                        >
+                          Can&apos;t find in list? Enter text manually
+                        </button>
+                      )
+                    ) : null}
+                  </div>
+                </div>
+              </FormField>
+
+              {hasMainOfficeCountry && isMainOfficePhilippines ? (
+                <FormField
+                  label="Main Office Barangay"
+                  hint={
+                    isBarangayManual
+                      ? "Enter barangay for Philippine main office address."
+                      : "Barangay is required for Philippine main office addresses."
+                  }
+                  required
+                  error={fieldErrors.mainOfficeBarangay}
+                >
+                  <div data-field-key="mainOfficeBarangay" className="space-y-1.5">
+                    {isBarangayManual ? (
+                      <input
+                        type="text"
+                        data-field-key="mainOfficeBarangay"
+                        aria-label="Main Office Barangay"
+                        className={fieldClasses(fieldLocked(lockedFields, "mainOfficeBarangay"))}
+                        value={value.mainOfficeBarangay ?? ""}
+                        maxLength={50}
+                        placeholder={
+                          !hasMainOfficeCountry
+                            ? "Select country first"
+                            : !hasMainOfficeProvince
+                              ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
+                              : !hasMainOfficeCity
+                                ? (isCityManual ? "Enter city/municipality first" : "Select city/municipality first")
+                                : "Enter barangay"
+                        }
+                        disabled={
+                          fieldLocked(lockedFields, "mainOfficeBarangay") ||
+                          !hasMainOfficeCountry ||
+                          !hasMainOfficeProvince ||
+                          !hasMainOfficeCity
+                        }
+                        onChange={(event) => {
+                          const brgy = event.target.value;
+                          onChange({
+                            ...value,
+                            mainOfficeBarangay: brgy,
+                            ...(value.sameAsMainOffice && sameAsMainOfficeAllowed
+                              ? {
+                                  businessBarangay: normalizeEbMagalonaBarangayName(brgy),
+                                  barangay: normalizeEbMagalonaBarangayName(brgy),
+                                  businessAddress: buildEbMagalonaBusinessAddress({
+                                    barangay: normalizeEbMagalonaBarangayName(brgy),
+                                    streetAddress: value.businessStreetAddress,
+                                  }),
+                                }
+                              : {}),
+                            mainOfficeStreetAddress: "",
+                          });
+                        }}
+                      />
+                    ) : (
+                      <SearchableSelect
+                        ariaLabel="Main Office Barangay"
+                        options={barangayOptions}
+                        value={value.mainOfficeBarangay ?? ""}
+                        selectedLabel={value.mainOfficeBarangay ?? ""}
+                        loading={barangayLoading}
+                        error={barangayError}
+                        onChange={(nextBarangay) =>
+                          onChange({
+                            ...value,
+                            mainOfficeBarangay: nextBarangay.name,
+                            ...(value.sameAsMainOffice && sameAsMainOfficeAllowed
+                              ? {
+                                  businessBarangay: normalizeEbMagalonaBarangayName(nextBarangay.name),
+                                  barangay: normalizeEbMagalonaBarangayName(nextBarangay.name),
+                                  businessAddress: buildEbMagalonaBusinessAddress({
+                                    barangay: normalizeEbMagalonaBarangayName(nextBarangay.name),
+                                    streetAddress: value.businessStreetAddress,
+                                  }),
+                                }
+                              : {}),
+                            mainOfficeStreetAddress: "",
+                          })
+                        }
+                        disabled={
+                          fieldLocked(lockedFields, "mainOfficeBarangay") ||
+                          !hasMainOfficeCountry ||
+                          !hasMainOfficeProvince ||
+                          !hasMainOfficeCity
+                        }
+                        placeholder={
+                          !hasMainOfficeCountry
+                            ? "Select country first"
+                            : !hasMainOfficeProvince
+                              ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
+                              : !hasMainOfficeCity
+                                ? (isCityManual ? "Enter city/municipality first" : "Select city/municipality first")
+                                : "Select barangay"
+                        }
+                      />
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                      {hasMainOfficeCity && !barangayLoading && barangayOptions.length === 0 && !isCityManual ? (
+                        <span className="text-[var(--ink-muted)]">
+                          No barangays listed for this city. You can enter text manually.
+                        </span>
+                      ) : barangayError && !isCityManual ? (
+                        <span className="text-[var(--danger,#dc2626)]">
+                          Unable to load barangays for this city. You can enter text manually.
+                        </span>
+                      ) : null}
+
+                      {barangayOptions.length > 0 && !isCityManual && !fieldLocked(lockedFields, "mainOfficeBarangay") ? (
+                        isBarangayManual ? (
+                          <button
+                            type="button"
+                            onClick={() => setManualBarangayEntry(false)}
+                            className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
+                          >
+                            Choose from list
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setManualBarangayEntry(true)}
+                            className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
+                          >
+                            Can&apos;t find in list? Enter text manually
+                          </button>
+                        )
+                      ) : null}
+                    </div>
+                  </div>
+                </FormField>
+              ) : null}
+
+              {hasMainOfficeCountry && !isMainOfficePhilippines ? (
+                <FormField
+                  label="Main Office Street / Address Line"
+                  hint="Enter street, building, unit, or mailing line for main office."
+                  required
+                  error={fieldErrors.mainOfficeStreetAddress}
+                >
+                  <input
+                    data-field-key="mainOfficeStreetAddress"
+                    aria-label="Main Office Street / Address Line"
+                    className={fieldClasses(fieldLocked(lockedFields, "mainOfficeStreetAddress"))}
+                    value={value.mainOfficeStreetAddress ?? ""}
+                    maxLength={100}
                     disabled={
-                      fieldLocked(lockedFields, "mainOfficeBarangay") ||
+                      fieldLocked(lockedFields, "mainOfficeStreetAddress") ||
                       !hasMainOfficeCountry ||
                       !hasMainOfficeProvince ||
                       !hasMainOfficeCity
@@ -1227,478 +1370,308 @@ export function BusinessInformationFields({
                           ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
                           : !hasMainOfficeCity
                             ? (isCityManual ? "Enter city/municipality first" : "Select city/municipality first")
-                            : "Select barangay"
+                            : "Enter street, building, unit, or mailing line"
                     }
+                    onChange={(event) => onChange({ ...value, mainOfficeStreetAddress: event.target.value })}
                   />
-                )}
+                </FormField>
+              ) : null}
 
-                <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                  {hasMainOfficeCity && !barangayLoading && barangayOptions.length === 0 && !isCityManual ? (
-                    <span className="text-[var(--ink-muted)]">
-                      No barangays listed for this city. You can enter text manually.
-                    </span>
-                  ) : barangayError && !isCityManual ? (
-                    <span className="text-[var(--danger,#dc2626)]">
-                      Unable to load barangays for this city. You can enter text manually.
-                    </span>
-                  ) : null}
+              <FormField
+                label="Main Office Zip Code"
+                hint="Postal / ZIP code of the main office address (optional)."
+                error={fieldErrors.mainOfficeZipCode}
+              >
+                <input
+                  data-field-key="mainOfficeZipCode"
+                  aria-label="Main Office Zip Code"
+                  inputMode="numeric"
+                  maxLength={10}
+                  className={fieldClasses(fieldLocked(lockedFields, "mainOfficeZipCode"))}
+                  value={value.mainOfficeZipCode ?? ""}
+                  disabled={fieldLocked(lockedFields, "mainOfficeZipCode")}
+                  placeholder="e.g., 6118"
+                  onChange={(event) =>
+                    onChange({ ...value, mainOfficeZipCode: event.target.value.replace(/[^0-9A-Za-z-]/g, "") })
+                  }
+                />
+              </FormField>
 
-                  {barangayOptions.length > 0 && !isCityManual && !fieldLocked(lockedFields, "mainOfficeBarangay") ? (
-                    isBarangayManual ? (
-                      <button
-                        type="button"
-                        onClick={() => setManualBarangayEntry(false)}
-                        className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
-                      >
-                        Choose from list
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setManualBarangayEntry(true)}
-                        className="ml-auto font-medium text-[var(--brand-primary)] hover:underline focus:outline-none"
-                      >
-                        Can&apos;t find in list? Enter text manually
-                      </button>
-                    )
-                  ) : null}
-                </div>
+              <div className="md:col-span-2">
+                <FormField
+                  label="Main Office Address (Auto-generated)"
+                  hint="Generated from address fields above."
+                  required
+                  error={fieldErrors.mainOfficeAddress}
+                >
+                  {value.mainOfficeAddress ? (
+                    <div className={fieldClasses(true)}>
+                      <span data-field-key="mainOfficeAddress">{value.mainOfficeAddress}</span>
+                    </div>
+                  ) : (
+                    <div className="w-full rounded-[var(--radius-control)] border border-dashed border-[var(--border-color)] bg-[var(--muted-surface)] px-3.5 py-2.5 text-sm italic text-[var(--ink-muted)]">
+                      Complete address fields to generate full address.
+                    </div>
+                  )}
+                </FormField>
               </div>
-            </FormField>
-          ) : null}
+            </>
+          ) : (
+            <div className="md:col-span-2">
+              <FormField
+                label="Main Office Address"
+                hint="Enter the full official main office address, including house/building number, street, barangay, city/municipality, province, and ZIP code if available."
+                required
+                error={fieldErrors.mainOfficeAddress}
+              >
+                <input
+                  data-field-key="mainOfficeAddress"
+                  aria-label="Main Office Address"
+                  className={fieldClasses(fieldLocked(lockedFields, "mainOfficeAddress"))}
+                  value={value.mainOfficeAddress}
+                  maxLength={100}
+                  disabled={fieldLocked(lockedFields, "mainOfficeAddress")}
+                  onChange={(event) => onChange({ ...value, mainOfficeAddress: event.target.value })}
+                />
+                <LockedHint visible={fieldLocked(lockedFields, "mainOfficeAddress")} />
+              </FormField>
+            </div>
+          )}
+        </div>
+      </CategoryGroup>
 
-          {hasMainOfficeCountry && !isMainOfficePhilippines ? (
+      <CategoryGroup
+        title="Business Address & Location (Place of Operation)"
+        description="Operating location inside Enrique B. Magalona and map coordinates."
+      >
+        <div>
+          <div className="mb-4">
+            <div className="flex items-center gap-2 mb-1">
+              <p className="text-sm font-semibold text-[var(--foreground)]">
+                Business Address / Place of Operation
+              </p>
+            </div>
+            <LockedHint visible={businessAddressLocked} />
+            <label className="mt-1 mb-3 inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)]">
+              <input
+                type="checkbox"
+                checked={Boolean(value.sameAsMainOffice)}
+                disabled={businessAddressLocked}
+                onChange={(event) => onChange({ ...value, sameAsMainOffice: event.target.checked })}
+              />
+              Use Main Office Barangay for Business Address
+            </label>
+            {value.sameAsMainOffice && !sameAsMainOfficeAllowed ? (
+              <p className="mb-2 rounded-xl border border-[var(--warning)] bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]">
+                Main Office Address is outside EB Magalona. Please enter the Business Address separately.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-3 rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--muted-surface)] p-3.5 sm:p-4 mb-4">
+            <p className="text-sm font-semibold text-[var(--foreground)]">Fixed Business Location</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-start">
+              <FormField
+                label="Country"
+                hint="Business location country."
+                required
+              >
+                <div className={fieldClasses(true)}>
+                  {EB_MAGALONA_COUNTRY}
+                </div>
+              </FormField>
+
+              <FormField
+                label="Province"
+                hint="Business location province."
+                required
+              >
+                <div className={fieldClasses(true)}>
+                  {EB_MAGALONA_PROVINCE}
+                </div>
+              </FormField>
+
+              <FormField
+                label="City / Municipality"
+                hint="Business location city."
+                required
+              >
+                <div className={fieldClasses(true)}>
+                  {EB_MAGALONA_CITY}
+                </div>
+              </FormField>
+
+              <FormField
+                label="Zip Code"
+                hint="Fixed postal code for EB Magalona."
+                required
+              >
+                <div className={fieldClasses(true)} data-field-key="businessZipCode">
+                  {value.businessZipCode || EB_MAGALONA_ZIP_CODE}
+                </div>
+              </FormField>
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 items-start mb-4">
             <FormField
-              label="Main Office Street / Address Line"
-              hint="Enter street, building, unit, or mailing line for main office."
-              required
-              error={fieldErrors.mainOfficeStreetAddress}
+              label="Barangay"
+              hint="Search barangay via PSGC. If your location is not found, leave blank and enter your Business Address manually."
+              error={fieldErrors.businessBarangay}
+            >
+              <div data-field-key="businessBarangay">
+                <SearchableSelect
+                  ariaLabel="Barangay"
+                  options={psgcBarangayOptions}
+                  value={value.businessBarangay ?? ""}
+                  selectedLabel={value.businessBarangay ?? ""}
+                  loading={businessBarangayLoading}
+                  placeholder={businessBarangayLoading ? "Loading PSGC barangays…" : "Search barangay via PSGC (optional)…"}
+                  disabled={businessBarangayLoading || businessAddressLocked}
+                  onChange={(nextOption) => {
+                    const newBarangay = nextOption.name ? normalizeEbMagalonaBarangayName(nextOption.name) : undefined;
+                    const newAddress = buildEbMagalonaBusinessAddress({
+                      barangay: newBarangay,
+                      streetAddress: value.businessStreetAddress,
+                    });
+                    onChange({
+                      ...value,
+                      businessBarangay: newBarangay,
+                      barangay: newBarangay,
+                      businessAddress: newAddress || value.businessAddress,
+                    });
+                    onClearFieldError?.("businessBarangay");
+                    if (newAddress) {
+                      onClearFieldError?.("businessAddress");
+                    }
+                  }}
+                />
+              </div>
+              <LockedHint visible={businessAddressLocked} />
+              {value.businessBarangay && !businessAddressLocked ? (
+                <div className="mt-1 flex items-center justify-between text-xs">
+                  <span className="text-[var(--ink-muted)]">Selected: {value.businessBarangay}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange({
+                        ...value,
+                        businessBarangay: undefined,
+                        barangay: undefined,
+                      });
+                      onClearFieldError?.("businessBarangay");
+                    }}
+                    className="text-[var(--primary)] hover:underline font-medium"
+                  >
+                    Clear PSGC search
+                  </button>
+                </div>
+              ) : null}
+            </FormField>
+
+            <FormField
+              label="Business Street / Purok / Building / Unit"
+              hint="Street name, purok, building number, or unit (optional details)."
+              error={fieldErrors.businessStreetAddress}
             >
               <input
-                data-field-key="mainOfficeStreetAddress"
-                aria-label="Main Office Street / Address Line"
-                className={fieldClasses(fieldLocked(lockedFields, "mainOfficeStreetAddress"))}
-                value={value.mainOfficeStreetAddress ?? ""}
-                disabled={
-                  fieldLocked(lockedFields, "mainOfficeStreetAddress") ||
-                  !hasMainOfficeCountry ||
-                  !hasMainOfficeProvince ||
-                  !hasMainOfficeCity
-                }
-                placeholder={
-                  !hasMainOfficeCountry
-                    ? "Select country first"
-                    : !hasMainOfficeProvince
-                      ? (isProvinceManual ? "Enter province/state first" : "Select province/state first")
-                      : !hasMainOfficeCity
-                        ? (isCityManual ? "Enter city/municipality first" : "Select city/municipality first")
-                        : "Enter street, building, unit, or mailing line"
-                }
-                onChange={(event) => onChange({ ...value, mainOfficeStreetAddress: event.target.value })}
-              />
-            </FormField>
-          ) : null}
-
-          <FormField
-            label="Main Office Zip Code"
-            hint="Postal / ZIP code of the main office address (optional)."
-            error={fieldErrors.mainOfficeZipCode}
-          >
-            <input
-              data-field-key="mainOfficeZipCode"
-              aria-label="Main Office Zip Code"
-              inputMode="numeric"
-              maxLength={10}
-              className={fieldClasses(fieldLocked(lockedFields, "mainOfficeZipCode"))}
-              value={value.mainOfficeZipCode ?? ""}
-              disabled={fieldLocked(lockedFields, "mainOfficeZipCode")}
-              placeholder="e.g., 6118"
-              onChange={(event) =>
-                onChange({ ...value, mainOfficeZipCode: event.target.value.replace(/[^0-9A-Za-z-]/g, "") })
-              }
-            />
-          </FormField>
-
-          <div className="md:col-span-2">
-            <FormField
-              label="Main Office Address (Auto-generated)"
-              hint="Generated from address fields above."
-              required
-              error={fieldErrors.mainOfficeAddress}
-            >
-              {value.mainOfficeAddress ? (
-                <div className={fieldClasses(true)}>
-                  <span data-field-key="mainOfficeAddress">{value.mainOfficeAddress}</span>
-                </div>
-              ) : (
-                <div className="w-full rounded-[var(--radius-control)] border border-dashed border-[var(--border-color)] bg-[var(--muted-surface)] px-3 py-3 text-sm italic text-[var(--ink-muted)]">
-                  Complete address fields to generate full address.
-                </div>
-              )}
-            </FormField>
-          </div>
-        </>
-      ) : (
-        <div className="md:col-span-2">
-          <FormField
-            label="Main Office Address"
-            hint="Enter the full official main office address, including house/building number, street, barangay, city/municipality, province, and ZIP code if available."
-            required
-            error={fieldErrors.mainOfficeAddress}
-          >
-            {fieldLocked(lockedFields, "mainOfficeAddress") ? (
-              <div className="mb-2">
-                <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                  Locked
-                </span>
-              </div>
-            ) : null}
-            <input
-              data-field-key="mainOfficeAddress"
-              aria-label="Main Office Address"
-              className={fieldClasses(fieldLocked(lockedFields, "mainOfficeAddress"))}
-              value={value.mainOfficeAddress}
-              disabled={fieldLocked(lockedFields, "mainOfficeAddress")}
-              onChange={(event) => onChange({ ...value, mainOfficeAddress: event.target.value })}
-            />
-          </FormField>
-        </div>
-      )}
-
-      <div className="md:col-span-2">
-        <div className="mb-4">
-          <div className="flex items-center gap-2 mb-1">
-            <p className="text-sm font-semibold text-[var(--foreground)]">
-              Business Address / Place of Operation
-            </p>
-            {businessAddressLocked ? (
-              <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                Locked
-              </span>
-            ) : null}
-          </div>
-          <LockedHint visible={businessAddressLocked} />
-          <label className="mb-3 inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)]">
-            <input
-              type="checkbox"
-              checked={Boolean(value.sameAsMainOffice)}
-              disabled={businessAddressLocked}
-              onChange={(event) => onChange({ ...value, sameAsMainOffice: event.target.checked })}
-            />
-            Use Main Office Barangay for Business Address
-          </label>
-          {value.sameAsMainOffice && !sameAsMainOfficeAllowed ? (
-            <p className="mb-2 rounded-xl border border-[var(--warning)] bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]">
-              Main Office Address is outside EB Magalona. Please enter the Business Address separately.
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-3 rounded-[var(--radius-card)] border border-[var(--border-color)] bg-[var(--muted-surface)] p-3.5 sm:p-4 mb-4">
-          <p className="text-sm font-semibold text-[var(--foreground)]">Fixed Business Location</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <FormField
-              label="Country"
-              hint="Business location country."
-              required
-            >
-              <div className={fieldClasses(true)}>
-                {EB_MAGALONA_COUNTRY}
-              </div>
-            </FormField>
-
-            <FormField
-              label="Province"
-              hint="Business location province."
-              required
-            >
-              <div className={fieldClasses(true)}>
-                {EB_MAGALONA_PROVINCE}
-              </div>
-            </FormField>
-
-            <FormField
-              label="City / Municipality"
-              hint="Business location city."
-              required
-            >
-              <div className={fieldClasses(true)}>
-                {EB_MAGALONA_CITY}
-              </div>
-            </FormField>
-
-            <FormField
-              label="Zip Code"
-              hint="Fixed postal code for EB Magalona."
-              required
-            >
-              <div className={fieldClasses(true)} data-field-key="businessZipCode">
-                {value.businessZipCode || EB_MAGALONA_ZIP_CODE}
-              </div>
-            </FormField>
-          </div>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2 mb-4">
-          <FormField
-            label="Barangay"
-            hint="Search barangay via PSGC. If your location is not found, leave blank and enter your Business Address manually."
-            error={fieldErrors.businessBarangay}
-          >
-            {businessAddressLocked ? (
-              <div className="mb-2">
-                <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                  Locked
-                </span>
-              </div>
-            ) : null}
-            <div data-field-key="businessBarangay">
-              <SearchableSelect
-                ariaLabel="Barangay"
-                options={psgcBarangayOptions}
-                value={value.businessBarangay ?? ""}
-                selectedLabel={value.businessBarangay ?? ""}
-                loading={businessBarangayLoading}
-                placeholder={businessBarangayLoading ? "Loading PSGC barangays…" : "Search barangay via PSGC (optional)…"}
-                disabled={businessBarangayLoading || businessAddressLocked}
-                onChange={(nextOption) => {
-                  const newBarangay = nextOption.name ? normalizeEbMagalonaBarangayName(nextOption.name) : undefined;
-                  const newAddress = buildEbMagalonaBusinessAddress({
-                    barangay: newBarangay,
-                    streetAddress: value.businessStreetAddress,
-                  });
+                data-field-key="businessStreetAddress"
+                aria-label="Business Street / Purok / Building / Unit"
+                className={fieldClasses(businessAddressLocked)}
+                value={value.businessStreetAddress ?? ""}
+                maxLength={100}
+                disabled={businessAddressLocked}
+                readOnly={businessAddressLocked}
+                onChange={(event) => {
+                  const newStreet = event.target.value;
+                  const updatedAddress = value.businessBarangay
+                    ? buildEbMagalonaBusinessAddress({
+                        barangay: value.businessBarangay,
+                        streetAddress: newStreet,
+                      })
+                    : (value.businessAddress || newStreet);
                   onChange({
                     ...value,
-                    businessBarangay: newBarangay,
-                    barangay: newBarangay,
-                    businessAddress: newAddress || value.businessAddress,
+                    businessStreetAddress: newStreet,
+                    streetAddress: newStreet,
+                    businessAddress: updatedAddress,
                   });
-                  onClearFieldError?.("businessBarangay");
-                  if (newAddress) {
+                  onClearFieldError?.("businessStreetAddress");
+                  if (updatedAddress) {
                     onClearFieldError?.("businessAddress");
                   }
                 }}
+                placeholder="e.g., 123 Main St, Purok 5, or Building A Unit 201"
               />
-            </div>
-            <LockedHint visible={businessAddressLocked} />
-            {value.businessBarangay && !businessAddressLocked ? (
-              <div className="mt-1 flex items-center justify-between text-xs">
-                <span className="text-[var(--ink-muted)]">Selected: {value.businessBarangay}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange({
-                      ...value,
-                      businessBarangay: undefined,
-                      barangay: undefined,
-                    });
-                    onClearFieldError?.("businessBarangay");
-                  }}
-                  className="text-[var(--primary)] hover:underline font-medium"
-                >
-                  Clear PSGC search
-                </button>
-              </div>
-            ) : null}
-          </FormField>
+              <LockedHint visible={businessAddressLocked} />
+            </FormField>
+          </div>
 
           <FormField
-            label="Business Street / Purok / Building / Unit"
-            hint="Street name, purok, building number, or unit (optional details)."
-            error={fieldErrors.businessStreetAddress}
+            label="Business Address"
+            hint="Full official business address / place of operation (required before submitting). Enter manually if not found in PSGC search."
+            required
+            error={fieldErrors.businessAddress}
           >
-            {businessAddressLocked ? (
-              <div className="mb-2">
-                <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                  Locked
-                </span>
-              </div>
-            ) : null}
             <input
-              data-field-key="businessStreetAddress"
-              aria-label="Business Street / Purok / Building / Unit"
+              data-field-key="businessAddress"
+              aria-label="Business Address"
               className={fieldClasses(businessAddressLocked)}
-              value={value.businessStreetAddress ?? ""}
+              value={value.businessAddress ?? ""}
+              maxLength={100}
               disabled={businessAddressLocked}
               readOnly={businessAddressLocked}
+              placeholder="e.g., 123 Main St, Purok 5, Poblacion 1, EB Magalona, Negros Occidental"
               onChange={(event) => {
-                const newStreet = event.target.value;
-                const updatedAddress = value.businessBarangay
-                  ? buildEbMagalonaBusinessAddress({
-                      barangay: value.businessBarangay,
-                      streetAddress: newStreet,
-                    })
-                  : (value.businessAddress || newStreet);
+                const nextAddress = event.target.value;
                 onChange({
                   ...value,
-                  businessStreetAddress: newStreet,
-                  streetAddress: newStreet,
-                  businessAddress: updatedAddress,
+                  businessAddress: nextAddress,
                 });
-                onClearFieldError?.("businessStreetAddress");
-                if (updatedAddress) {
-                  onClearFieldError?.("businessAddress");
-                }
+                onClearFieldError?.("businessAddress");
               }}
-              placeholder="e.g., 123 Main St, Purok 5, or Building A Unit 201"
+              onBlur={() => onFieldBlur?.("businessAddress")}
             />
             <LockedHint visible={businessAddressLocked} />
+            {!value.businessBarangay && !businessAddressLocked ? (
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                Manual address entry enabled. This Business Address is required and will be saved as your official place of operation.
+              </p>
+            ) : null}
           </FormField>
-        </div>
 
-        <FormField
-          label="Business Address"
-          hint="Full official business address / place of operation (required before submitting). Enter manually if not found in PSGC search."
-          required
-          error={fieldErrors.businessAddress}
-        >
-          {businessAddressLocked ? (
-            <div className="mb-2">
-              <span className="ui-badge bg-[var(--muted-surface)] text-[var(--ink-muted)]">
-                Locked
-              </span>
+          <div className="mt-4">
+            <div data-field-key="businessLatitude" />
+            <div data-field-key="businessLongitude" />
+            <div className="mb-2 flex items-center justify-between">
+              <label className="text-sm font-semibold text-[var(--ink-base)]">
+                Mapping Pinning
+              </label>
+              {isMapPinningLocked ? (
+                <span className="inline-flex items-center rounded-full bg-[var(--muted-surface)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)] border border-[var(--border-color)]">
+                  Locked
+                </span>
+              ) : null}
             </div>
-          ) : null}
-          <input
-            data-field-key="businessAddress"
-            aria-label="Business Address"
-            className={fieldClasses(businessAddressLocked)}
-            value={value.businessAddress ?? ""}
-            disabled={businessAddressLocked}
-            readOnly={businessAddressLocked}
-            placeholder="e.g., 123 Main St, Purok 5, Poblacion 1, EB Magalona, Negros Occidental"
-            onChange={(event) => {
-              const nextAddress = event.target.value;
-              onChange({
-                ...value,
-                businessAddress: nextAddress,
-              });
-              onClearFieldError?.("businessAddress");
-            }}
-            onBlur={() => onFieldBlur?.("businessAddress")}
-          />
-          <LockedHint visible={businessAddressLocked} />
-          {!value.businessBarangay && !businessAddressLocked ? (
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">
-              Manual address entry enabled. This Business Address is required and will be saved as your official place of operation.
-            </p>
-          ) : null}
-        </FormField>
-
-        <div className="mt-4">
-          <div data-field-key="businessLatitude" />
-          <div data-field-key="businessLongitude" />
-          <div className="mb-2 flex items-center justify-between">
-            <label className="text-sm font-semibold text-[var(--ink-base)]">
-              Mapping Pinning
-            </label>
-            {isMapPinningLocked ? (
-              <span className="inline-flex items-center rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)] border border-[var(--border-color)]">
-                Locked
-              </span>
+            <LockedHint visible={isMapPinningLocked} />
+            <BusinessLocationPicker
+              value={
+                value.businessLatitude != null && value.businessLongitude != null
+                  ? { latitude: value.businessLatitude, longitude: value.businessLongitude }
+                  : null
+              }
+              onChange={handlePickerChange}
+              readOnly={isMapPinningLocked}
+              error={fieldErrors.businessLatitude ?? fieldErrors.businessLongitude}
+            />
+            {Number.isFinite(value.businessLatitude) && Number.isFinite(value.businessLongitude) ? (
+              <p className="mt-2 text-xs font-medium text-[var(--success)]">
+                Pinned coordinates: {value.businessLatitude.toFixed(6)}, {value.businessLongitude.toFixed(6)}
+              </p>
             ) : null}
           </div>
-          <LockedHint visible={isMapPinningLocked} />
-          <BusinessLocationPicker
-            value={
-              value.businessLatitude != null && value.businessLongitude != null
-                ? { latitude: value.businessLatitude, longitude: value.businessLongitude }
-                : null
-            }
-            onChange={handlePickerChange}
-            readOnly={isMapPinningLocked}
-            error={fieldErrors.businessLatitude ?? fieldErrors.businessLongitude}
-          />
-          {Number.isFinite(value.businessLatitude) && Number.isFinite(value.businessLongitude) ? (
-            <p className="mt-2 text-xs font-medium text-[var(--success)]">
-              Pinned coordinates: {value.businessLatitude.toFixed(6)}, {value.businessLongitude.toFixed(6)}
-            </p>
-          ) : null}
         </div>
-      </div>
-
-      <FormField
-        label="Telephone Number"
-        hint="Optional landline or office number, if applicable."
-        error={fieldErrors.telephone}
-      >
-        <input
-          data-field-key="telephone"
-          aria-label="Telephone Number"
-          className={fieldClasses(fieldLocked(lockedFields, "telephone"))}
-          value={value.telephone ?? ""}
-          disabled={fieldLocked(lockedFields, "telephone")}
-          onChange={(event) => onChange({ ...value, telephone: event.target.value })}
-        />
-      </FormField>
-
-      <FormField
-        label="Mobile Number"
-        hint={PH_MOBILE_HINT}
-        required
-        error={fieldErrors.phone || localPhoneError || undefined}
-      >
-        <input
-          data-field-key="phone"
-          aria-label="Mobile Number"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel-national"
-          pattern="^09\d{9}$"
-          maxLength={11}
-          className={fieldClasses(fieldLocked(lockedFields, "phone"))}
-          value={value.phone}
-          disabled={fieldLocked(lockedFields, "phone")}
-          onKeyDown={(event) => handlePhMobileKeyDown(event)}
-          onBeforeInput={(event) =>
-            handlePhMobileBeforeInput(event.nativeEvent as InputEvent)
-          }
-          onChange={(event) => {
-            const raw = event.target.value;
-            const phone = sanitizePhMobileInput(raw);
-            onChange({ ...value, phone });
-
-            if (!phone) {
-              setLocalPhoneError(null);
-              onClearFieldError?.("phone");
-            } else if (phone.length === 11) {
-              if (/^09\d{9}$/.test(phone)) {
-                setLocalPhoneError(null);
-                onClearFieldError?.("phone");
-              } else {
-                setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
-                onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
-              }
-            } else if (!phone.startsWith("09") && (phone.length >= 2 || (phone.length === 1 && phone !== "0"))) {
-              setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
-              onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
-            } else if (fieldErrors.phone || localPhoneError) {
-              setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
-              onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
-            }
-          }}
-          onPaste={(event) => {
-            event.preventDefault();
-            const phone = sanitizePhMobileInput(event.clipboardData.getData("text"));
-            onChange({ ...value, phone });
-            if (phone.length === 11 && /^09\d{9}$/.test(phone)) {
-              setLocalPhoneError(null);
-              onClearFieldError?.("phone");
-            } else {
-              setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
-              onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
-            }
-          }}
-          onBlur={() => {
-            if (value.phone && !/^09\d{9}$/.test(value.phone)) {
-              setLocalPhoneError(PH_MOBILE_FORMAT_ERROR);
-              onSetFieldError?.("phone", PH_MOBILE_FORMAT_ERROR);
-            }
-            onFieldBlur?.("phone");
-          }}
-        />
-      </FormField>
-
+      </CategoryGroup>
     </div>
   );
 }

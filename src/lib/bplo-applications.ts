@@ -73,7 +73,7 @@ interface BploQueueFilters {
 
 function toDateOnly(date: Date | null): string {
   if (!date) return "-";
-  return date.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(date);
 }
 
 function resolveBusinessName(formData: unknown, fallback: string | null): string {
@@ -102,7 +102,19 @@ function remarksRequired(action: BploReviewAction): boolean {
 
 // Cached query for dashboard summary - deduplicates per-request
 const getCachedBploDashboardSummary = cache(async () => {
-  const [submittedApplications, underReview, returnedForCorrection, assessedApplications, approvedForPayment, paidApplications, forRelease, releasedPermits, pendingPaymentVerification] = await Promise.all([
+  const [
+    draftApplications,
+    submittedApplications,
+    underReview,
+    returnedForCorrection,
+    assessedApplications,
+    approvedForPayment,
+    paidApplications,
+    forRelease,
+    releasedPermits,
+    pendingPaymentVerification,
+  ] = await Promise.all([
+    prisma.businessApplication.count({ where: { status: "DRAFT" } }),
     prisma.businessApplication.count({ where: { status: "SUBMITTED" } }),
     prisma.businessApplication.count({ where: { status: "UNDER_REVIEW" } }),
     prisma.businessApplication.count({ where: { status: "RETURNED_FOR_CORRECTION" } }),
@@ -111,10 +123,20 @@ const getCachedBploDashboardSummary = cache(async () => {
     prisma.businessApplication.count({ where: { status: "PAID" } }),
     prisma.businessApplication.count({ where: { status: "FOR_RELEASE" } }),
     prisma.businessApplication.count({ where: { status: "RELEASED" } }),
-    prisma.paymentReference.count({ where: { status: "PENDING" } }),
+    (prisma as any).paymentReference.count({
+      where: {
+        status: "PENDING",
+        application: {
+          applicationType: { in: ["NEW", "RENEWAL", "CLOSURE"] },
+          status: { in: ["APPROVED_FOR_PAYMENT", "PAID", "FOR_RELEASE", "RELEASED"] },
+          feeAssessment: { isNot: null },
+        },
+      },
+    }),
   ]);
 
   return {
+    draftApplications,
     submittedApplications,
     underReview,
     returnedForCorrection,

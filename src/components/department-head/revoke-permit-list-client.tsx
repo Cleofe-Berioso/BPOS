@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import { LoadingState } from "@/components/ui/loading-state";
 import {
+  dhFormControlClass,
   dhPanelClass,
   dhSelectableCardClass,
   dhSelectableCardIdleClass,
@@ -16,6 +17,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { SectionCard } from "@/components/ui/section-card";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { ProcessDocumentPrintTrigger } from "@/components/print/process-document-print-template";
 import type { PaginationPageSize } from "@/lib/pagination";
 
 type RevokedPermitRow = {
@@ -65,6 +67,24 @@ export function RevokePermitListClient() {
   const [pageSize, setPageSize] = useState<PaginationPageSize>(10);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter((row) =>
+      [
+        row.applicationNumber,
+        row.businessName,
+        row.ownerName,
+        row.applicantName,
+        row.lineOfBusiness,
+        row.isSettled ? "settled" : "unsettled",
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query))
+    );
+  }, [rows, searchQuery]);
 
   const selected = useMemo(
     () => rows.find((row) => row.inspectionId === selectedId) ?? null,
@@ -136,16 +156,42 @@ export function RevokePermitListClient() {
       <SectionCard
         fill
         title="Restricted Businesses"
-        description="Approved revocations"
+        description={
+          searchQuery.trim()
+            ? `${filteredRows.length} of ${rows.length} shown • Approved revocations`
+            : "Approved revocations"
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
-        {loading ? (
+          <div className="mb-2.5 flex items-center gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search application #, business, owner, settled/unsettled…"
+              aria-label="Search restricted businesses"
+              className={`flex-1 ${dhFormControlClass}`}
+            />
+            {searchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+          {loading ? (
           <LoadingState message="Loading restricted businesses…" compact />
         ) : rows.length === 0 ? (
           <div className={dhPanelClass}>No restricted businesses found.</div>
         ) : (
           <div className="space-y-2">
-            {rows.map((row) => {
+            {filteredRows.length === 0 ? (
+              <div className={dhPanelClass}>No restricted businesses match your search.</div>
+            ) : (
+              filteredRows.map((row) => {
               const active = selectedId === row.inspectionId;
               return (
                 <button
@@ -173,7 +219,7 @@ export function RevokePermitListClient() {
                   </div>
                 </button>
               );
-            })}
+            }))}
           </div>
         )}
 
@@ -201,6 +247,62 @@ export function RevokePermitListClient() {
         fill
         title="Restriction Details"
         description={selected ? `${selected.applicationNumber} • ${selected.businessName}` : "Select a restricted business."}
+        action={
+          selected ? (
+            <ProcessDocumentPrintTrigger
+              buttonLabel="Print Revocation Order"
+              documentTitle="OFFICIAL PERMIT REVOCATION & SETTLEMENT ORDER"
+              officeName="Office of the Department Head — BPLO"
+              subtitle={selected.businessName}
+              referenceNumber={selected.applicationNumber}
+              statusLabel={selected.isSettled ? "Revoked • Settled" : "Revoked • Unsettled"}
+              sections={[
+                {
+                  title: "Business & Permit Details",
+                  fields: [
+                    { label: "Application Number", value: selected.applicationNumber },
+                    { label: "Permit Number", value: selected.permitOrCertificateNumber ?? "N/A" },
+                    { label: "Business Name", value: selected.businessName },
+                    { label: "Owner / Applicant", value: `${selected.ownerName} / ${selected.applicantName}` },
+                    { label: "Line of Business", value: selected.lineOfBusiness },
+                    { label: "Business Address", value: selected.businessAddress },
+                  ],
+                },
+                {
+                  title: "Revocation & Settlement Record",
+                  fields: [
+                    { label: "JIT Inspection Date", value: formatDateTime(selected.jitInspectionDate) },
+                    { label: "JIT Inspector", value: selected.jitInspectorName },
+                    { label: "Revocation Decision Date", value: formatDateTime(selected.revocationDecisionDate) },
+                    { label: "Decided By", value: selected.decidedByName },
+                    { label: "Application / Business Status", value: `${selected.applicationStatus} / ${selected.businessStatus}` },
+                    { label: "Settlement Status", value: selected.isSettled ? "Settled" : "Unsettled" },
+                    { label: "Settled At", value: selected.revocationSettledAt ? formatDateTime(selected.revocationSettledAt) : "-" },
+                    { label: "Settled By", value: selected.revocationSettledBy ?? "-" },
+                  ],
+                },
+              ]}
+              narrativeSections={[
+                {
+                  title: "Revocation & Settlement Remarks",
+                  content: [
+                    `JIT Inspection Comment: ${selected.jitComment ?? "No comment provided."}`,
+                    `Department Head Revocation Remarks: ${selected.revocationRemarks ?? "No remarks recorded."}`,
+                    selected.isSettled
+                      ? `Settlement Remarks: ${selected.revocationSettlementRemarks ?? "No settlement remarks recorded."}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+                },
+              ]}
+              signatories={[
+                { label: "Issued By", name: selected.decidedByName, role: "Department Head — BPLO" },
+                { label: "Received / Conformed By", name: selected.ownerName, role: "Business Owner / Authorized Representative" },
+              ]}
+            />
+          ) : undefined
+        }
         contentClassName="ui-split-pane-body px-3 py-2.5 sm:px-3.5 lg:px-4"
       >
         {!selected ? (

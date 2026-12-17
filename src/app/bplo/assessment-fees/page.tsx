@@ -2,11 +2,13 @@ import Link from "next/link";
 import { listAssessmentFeeApplicationsPaginated } from "@/lib/bplo-assessment";
 import {
   bploEmptyStateClass,
+  bploFormControlClass,
   bploMobileRecordCardClass,
   bploTableClass,
 } from "@/components/bplo/bplo-ui-styles";
 import { PageHeader } from "@/components/ui/page-header";
 import { ResponsiveDataTable } from "@/components/ui/responsive-data-table";
+import { SectionCard } from "@/components/ui/section-card";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 
@@ -25,6 +27,7 @@ interface PageProps {
   searchParams: Promise<{
     page?: string;
     pageSize?: string;
+    search?: string;
   }>;
 }
 
@@ -33,11 +36,13 @@ export default async function BploAssessmentFeesPage({ searchParams }: PageProps
   const queueResult = await listAssessmentFeeApplicationsPaginated({
     page: params.page,
     pageSize: params.pageSize,
+    search: params.search,
   });
   const rows = queueResult.records;
   const queryParams = {
     page: params.page,
     pageSize: params.pageSize,
+    search: params.search,
   };
 
   return (
@@ -48,13 +53,45 @@ export default async function BploAssessmentFeesPage({ searchParams }: PageProps
         description="Department Head approved applications are ready for fee computation and Tax Order of Payment generation."
       />
 
+      <SectionCard
+        title="Search Assessment Queue"
+        description="Find applications ready for assessment by application number, business name, applicant, or line of business."
+      >
+        <form method="GET" action="/bplo/assessment-fees" className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          {params.pageSize ? <input type="hidden" name="pageSize" value={params.pageSize} /> : null}
+          <input
+            type="search"
+            name="search"
+            defaultValue={params.search ?? ""}
+            placeholder="Search by application no., business name, applicant, or line of business..."
+            aria-label="Search assessment queue"
+            className={`flex-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] ${bploFormControlClass}`}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" className={actionButtonStyles("primary", "sm")}>
+              Search
+            </button>
+            {params.search ? (
+              <Link
+                href={params.pageSize ? `/bplo/assessment-fees?pageSize=${params.pageSize}` : "/bplo/assessment-fees"}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Reset
+              </Link>
+            ) : null}
+          </div>
+        </form>
+      </SectionCard>
+
       <ResponsiveDataTable
         title="Assessment Queue"
-        description={`${queueResult.totalCount} record${queueResult.totalCount === 1 ? "" : "s"} ready for assessment or currently under assessment.`}
+        description={`${rows.length} of ${queueResult.totalCount} record${queueResult.totalCount === 1 ? "" : "s"} ${params.search ? `matching "${params.search}"` : "ready for assessment or currently under assessment"}.`}
         switchAt="xl"
         table={rows.length === 0 ? (
           <div className={bploEmptyStateClass}>
-            No records available yet. This section will populate as applications are approved by the Department Head.
+            {params.search
+              ? `No assessment queue records matched "${params.search}".`
+              : "No records available yet. This section will populate as applications are approved by the Department Head."}
           </div>
         ) : (
           <table className={bploTableClass}>
@@ -116,7 +153,9 @@ export default async function BploAssessmentFeesPage({ searchParams }: PageProps
         )}
         mobile={rows.length === 0 ? (
           <div className="p-4 text-sm text-[var(--ink-muted)]">
-            No records available yet. This section will populate as applications are approved by the Department Head.
+            {params.search
+              ? `No assessment queue records matched "${params.search}".`
+              : "No records available yet. This section will populate as applications are approved by the Department Head."}
           </div>
         ) : (
           <div className="space-y-3 p-4">

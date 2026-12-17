@@ -44,7 +44,7 @@ const STATUS_ORDER: DbApplicationStatus[] = [
 
 function toDateOnly(date: Date | null): string {
   if (!date) return "-";
-  return date.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(date);
 }
 
 function resolveBusinessName(formData: unknown, fallback: string | null): string {
@@ -267,7 +267,7 @@ function parseDateAtStartOfDay(value?: string): Date | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
 
-  const parsed = new Date(`${trimmed}T00:00:00.000Z`);
+  const parsed = new Date(`${trimmed}T00:00:00.000+08:00`);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
@@ -275,7 +275,7 @@ function parseDateAtEndOfDay(value?: string): Date | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
 
-  const parsed = new Date(`${trimmed}T23:59:59.999Z`);
+  const parsed = new Date(`${trimmed}T23:59:59.999+08:00`);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
@@ -953,10 +953,10 @@ const getCachedSuperAdminReportsSummary = cache(async (): Promise<SuperAdminRepo
       ),
       computeTotals(),
       prisma.permitIssuance.count({
-        where: { documentType: "BUSINESS_PERMIT", status: "RELEASED" },
+        where: { documentType: "BUSINESS_PERMIT", status: "RELEASED", application: { status: "RELEASED" } },
       }),
       prisma.permitIssuance.count({
-        where: { documentType: "CLOSURE_CERTIFICATE", status: "RELEASED" },
+        where: { documentType: "CLOSURE_CERTIFICATE", status: "RELEASED", application: { status: "RELEASED" } },
       }),
       prisma.applicationHistory.count({ where: { actorRole: "BPLO" } }),
     ]);

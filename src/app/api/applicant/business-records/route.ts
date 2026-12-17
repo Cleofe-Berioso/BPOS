@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       records: closure.records,
       complianceForcedRecords: closure.complianceForcedRecords,
+      blockedRecords: closure.blockedRecords,
     });
   }
 

@@ -80,11 +80,11 @@ describe("WB-UTIL — person name, API errors, IP, OTP, options", () => {
     expect(slugifyFeeCategoryKey("My Fee!")).toBe("CUSTOM_MY_FEE");
     expect(slugifyFeeCategoryKey("")).toBe("CUSTOM_CATEGORY");
     expect(slugifyFeeCategoryKey("CUSTOM_ALREADY")).toBe("CUSTOM_ALREADY");
-    const banks = FEE_CATEGORY_OPTIONS.find((o) => o.key === "BANKS");
-    expect(banks).toBeDefined();
-    expect(isValidClassificationForOptions("BANKS", banks!.classifications[0], FEE_CATEGORY_OPTIONS)).toBe(
+    const contractors = FEE_CATEGORY_OPTIONS.find((o) => o.key === "CONTRACTORS");
+    expect(contractors).toBeDefined();
+    expect(isValidClassificationForOptions("CONTRACTORS", contractors!.classifications[0], FEE_CATEGORY_OPTIONS)).toBe(
       true
     );
-    expect(isValidClassificationForOptions("BANKS", "Nope", FEE_CATEGORY_OPTIONS)).toBe(false);
+    expect(isValidClassificationForOptions("CONTRACTORS", "Nope", FEE_CATEGORY_OPTIONS)).toBe(false);
   });
 });

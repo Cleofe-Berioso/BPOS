@@ -27,6 +27,7 @@ export interface JitDeclaredClearanceRow {
   clearanceLabel: string;
   documentId: string | null;
   documentName: string | null;
+  fileName?: string | null;
   validationStatus: string;
   validationRemarks: string | null;
 }
@@ -108,6 +109,7 @@ function buildOperationDetails(formData: BusinessInfo): Record<string, string | 
     maleEmployees: pickString(formData.maleEmployees),
     femaleEmployees: pickString(formData.femaleEmployees),
     employeesWithinMunicipality: pickString(formData.employeesWithinMunicipality),
+    employeesOutsideMunicipality: pickString(formData.employeesOutsideMunicipality),
     deliveryVehicles: pickString(formData.deliveryVehicles),
     businessArea: pickString(formData.businessArea),
     totalFloorArea: pickString(formData.totalFloorArea),
@@ -153,6 +155,7 @@ function buildClearanceRows(
         clearanceLabel,
         documentId: matchedDoc?.id ?? null,
         documentName: matchedDoc?.documentName ?? null,
+        fileName: matchedDoc?.fileName ?? null,
         validationStatus: matchedDoc?.validationStatus ?? "Pending Review",
         validationRemarks: matchedDoc?.validationRemarks ?? null,
       });

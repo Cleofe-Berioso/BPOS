@@ -11,6 +11,7 @@ import { mapDbStatusToUi } from "@/lib/application-mappers";
 import { createAuditLog } from "@/lib/audit-log";
 import { getJitInspectionChecklist } from "@/lib/jit-declared-inputs";
 import { buildPaginatedResult, resolvePagination, type PaginatedResult } from "@/lib/pagination";
+import { getJitInspectionCycleStartedAt } from "@/lib/jit-settings";
 
 export function formatSeverityLabel(severity?: string | null): string {
   if (!severity) return "Not Specified";
@@ -843,48 +844,6 @@ export async function applyDepartmentHeadSettlement(
         });
       }
 
-      try {
-        await createAuditLog({
-          actorId: departmentHeadUserId,
-          actorRole: "DEPARTMENT_HEAD",
-          action: "SETTLED",
-          module: "INSPECTION",
-          entityType: "INSPECTION",
-          entityId: inspection.inspectionId,
-          inspectionId: inspection.inspectionId,
-          applicationId: inspection.application?.businessApplicationId ?? null,
-          businessRecordId: inspection.businessRecordId,
-          beforeStatus: previousStatus,
-          afterStatus: "SETTLED",
-          description: "Department Head marked government-agency-related compliance case as SETTLED.",
-          metadata: {
-            settlementRemarks: normalizedRemarks,
-            restoredApplicationStatus,
-          },
-        });
-      } catch (err) {
-        console.error("[Settlement] audit failed", err instanceof Error ? err.message : String(err));
-      }
-
-      try {
-        if (inspection.application?.businessApplicationId) {
-          const phone = inspection.businessRecord?.phone ?? null;
-          await tx.smsDeliveryLog.create({
-            data: {
-              applicationId: inspection.application.businessApplicationId,
-              applicantId: inspection.businessRecord?.applicant?.userId ?? null,
-              phoneNumber: phone,
-              provider: "none",
-              status: "SKIPPED",
-              messageBody:
-                "Your business compliance case has been marked as settled. You may continue with eligible transactions such as renewal, subject to normal system rules.",
-            },
-          });
-        }
-      } catch (err) {
-        console.error("[Settlement] notification log failed", err instanceof Error ? err.message : String(err));
-      }
-
       return {
         inspectionId: updated.inspectionId,
         applicationId: inspection.application?.businessApplicationId ?? null,
@@ -1074,25 +1033,16 @@ export async function applyDepartmentHeadInspectionVerification(
   });
 }
 
-export async function listDepartmentHeadCompliantList(): Promise<DepartmentHeadCompliantListRow[]> {
-  const rows = await prisma.inspection.findMany({
+export async function listDepartmentHeadCompliantListPaginated(options?: {
+  page?: number | string;
+  pageSize?: number | string;
+}): Promise<PaginatedResult<DepartmentHeadCompliantListRow>> {
+  const { page, pageSize, skip, take } = resolvePagination(options);
+  const cycleStartedAt = await getJitInspectionCycleStartedAt();
+
+  const inspections = await prisma.inspection.findMany({
     where: {
-      OR: [
-        {
-          status: "VERIFIED_COMPLIANT",
-          complianceStatus: "COMPLIANT",
-        },
-        {
-          isSettled: true,
-          complianceCaseStatus: "SETTLED",
-        },
-        {
-          revocationDecision: "DENIED",
-        },
-        {
-          status: "REVOCATION_DENIED",
-        },
-      ],
+      ...(cycleStartedAt ? { createdAt: { gte: cycleStartedAt } } : {}),
       application: {
         status: "RELEASED",
       },
@@ -1123,19 +1073,45 @@ export async function listDepartmentHeadCompliantList(): Promise<DepartmentHeadC
         },
       },
     },
-    orderBy: [{ decidedAt: "desc" }, { createdAt: "desc" }],
+    orderBy: [{ createdAt: "desc" }, { decidedAt: "desc" }],
   });
 
-  return rows
-    .filter(
-      (row: any) =>
-        Boolean(row.application) &&
-        (Boolean(row.decidedAt) || Boolean(row.settledAt) || Boolean(row.createdAt))
-    )
-    .map((row: any) => ({
-      inspectionId: row.inspectionId ?? row.id,
+  // Group by businessRecordId to keep only the CURRENT (most recent) inspection per business
+  const latestByBusiness = new Map<string, (typeof inspections)[number]>();
+  for (const row of inspections) {
+    if (!latestByBusiness.has(row.businessRecordId)) {
+      latestByBusiness.set(row.businessRecordId, row);
+    }
+  }
+
+  const compliantRows: DepartmentHeadCompliantListRow[] = [];
+
+  for (const row of latestByBusiness.values()) {
+    const isCompliant =
+      (row.status === "VERIFIED_COMPLIANT" && row.complianceStatus === "COMPLIANT") ||
+      (row.isSettled === true && row.complianceCaseStatus === "SETTLED") ||
+      row.revocationDecision === "DENIED" ||
+      row.status === "REVOCATION_DENIED";
+
+    const isRevokedOrRestricted =
+      row.status === "REVOKED" ||
+      row.revocationDecision === "APPROVED" ||
+      row.complianceCaseStatus === "FORCED_CLOSURE_PENDING" ||
+      row.complianceCaseStatus === "EXPIRED_UNSETTLED" ||
+      Boolean(row.forcedClosure);
+
+    if (!isCompliant || isRevokedOrRestricted) {
+      continue;
+    }
+
+    if (!row.application) {
+      continue;
+    }
+
+    compliantRows.push({
+      inspectionId: row.inspectionId ?? (row as any).id,
       businessRecordId: row.businessRecordId,
-      applicationId: row.applicationId ?? row.application?.businessApplicationId,
+      applicationId: row.applicationId ?? row.application.businessApplicationId,
       applicationNumber: row.application.applicationNumber,
       permitOrCertificateNumber: row.application.permitIssuance?.documentNumber ?? null,
       businessName: row.businessRecord.businessName,
@@ -1148,12 +1124,28 @@ export async function listDepartmentHeadCompliantList(): Promise<DepartmentHeadC
       jitComment: row.comment?.trim() || null,
       inspectionDate: row.createdAt.toISOString(),
       verifiedAt: (row.decidedAt ?? row.settledAt ?? row.createdAt).toISOString(),
-      verifiedBy: row.decidedBy?.name ?? row.settledBy?.name ?? row.inspector?.name ?? "Department Head",
+      verifiedBy:
+        row.decidedBy?.name ?? row.settledBy?.name ?? row.inspector?.name ?? "Department Head",
       evidenceFileName: row.evidenceFileName,
       evidenceMimeType: row.evidenceMimeType,
       hasEvidence: Boolean(row.evidenceStoragePath),
       inspectionStatus: "VERIFIED_COMPLIANT",
-    }));
+    });
+  }
+
+  compliantRows.sort(
+    (a, b) => new Date(b.verifiedAt).getTime() - new Date(a.verifiedAt).getTime()
+  );
+
+  const totalCount = compliantRows.length;
+  const paginatedRows = compliantRows.slice(skip, skip + take);
+
+  return buildPaginatedResult(paginatedRows, totalCount, page, pageSize);
+}
+
+export async function listDepartmentHeadCompliantList(): Promise<DepartmentHeadCompliantListRow[]> {
+  const result = await listDepartmentHeadCompliantListPaginated({ page: 1, pageSize: 1000 });
+  return result.records;
 }
 
 export async function listDepartmentHeadRevokedPermitList(): Promise<DepartmentHeadRevokedPermitRow[]> {
@@ -1396,6 +1388,17 @@ export async function applyDepartmentHeadRevocationDecision(
           revocationRemarks: normalizedRemarks,
           decidedById: departmentHeadUserId,
           decidedAt: decisionDate,
+          revocationSettledAt: decisionDate,
+          revocationSettledById: departmentHeadUserId,
+          revocationSettlementRemarks: normalizedRemarks,
+          isSettled: true,
+          settledAt: decisionDate,
+          settledById: departmentHeadUserId,
+          settlementRemarks: normalizedRemarks,
+          complianceCaseStatus: "SETTLED",
+          forcedClosure: false,
+          forcedClosureAt: null,
+          forcedClosureById: null,
           ...(finalSeverity ? { violationSeverity: finalSeverity } : {}),
         },
       });

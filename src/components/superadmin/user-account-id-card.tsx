@@ -35,6 +35,7 @@ function formatShortDate(value: string): string {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone: "Asia/Manila",
   });
 }
 

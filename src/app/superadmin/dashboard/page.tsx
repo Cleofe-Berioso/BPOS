@@ -39,9 +39,12 @@ export default async function SuperAdminDashboard() {
   const totalTyped = totalNew + totalRenewal + totalClosure;
   const dbHealthMax = 1;
   const dbHealthValue = metrics.systemHealth.databaseReachable ? 1 : 0;
-  const lastCheckLabel = new Date(metrics.systemHealth.lastSuccessfulDashboardCheck).toLocaleString("en-PH");
+  const lastCheckLabel = new Date(metrics.systemHealth.lastSuccessfulDashboardCheck).toLocaleString("en-PH", {
+    timeZone: "Asia/Manila",
+  });
   const snapshot = metrics.operationalSnapshot;
-  const releaseRate = percentOf(reports.releasedPermits, summary.totalApplications);
+  const totalReleased = reports.releasedPermits + reports.closureCertificates;
+  const releaseRate = percentOf(totalReleased, summary.totalApplications);
 
   const dominantType =
     totalNew >= totalRenewal && totalNew >= totalClosure
@@ -92,7 +95,7 @@ export default async function SuperAdminDashboard() {
           <StatCard
             title="Permit Release Rate"
             value={releaseRate}
-            subtitle={`${reports.releasedPermits.toLocaleString("en-PH")} released of ${summary.totalApplications.toLocaleString("en-PH")} applications`}
+            subtitle={`${totalReleased.toLocaleString("en-PH")} released of ${summary.totalApplications.toLocaleString("en-PH")} applications`}
             tone="green"
           />
           <StatCard
@@ -198,7 +201,7 @@ export default async function SuperAdminDashboard() {
           />
           <StatCard
             title="Released Permits / Certificates"
-            value={reports.releasedPermits.toLocaleString("en-PH")}
+            value={totalReleased.toLocaleString("en-PH")}
             subtitle={`Completion signal: ${releaseRate} of all applications reached release`}
             tone="green"
           />

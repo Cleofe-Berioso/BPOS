@@ -6,9 +6,11 @@ import { PaginationControls } from "@/components/ui/pagination-controls";
 import { PageHeader } from "@/components/ui/page-header";
 import { ResponsiveDataTable } from "@/components/ui/responsive-data-table";
 import { RoleBadge } from "@/components/ui/role-badge";
+import { SectionCard } from "@/components/ui/section-card";
 import { actionButtonStyles } from "@/components/ui/action-button";
 import {
   bploEmptyStateClass,
+  bploFormControlClass,
   bploMobileRecordCardClass,
   bploTableClass,
   bploTypeBadgeClass,
@@ -30,6 +32,7 @@ function dateOnly(value: string | null): string {
 interface PageProps {
   searchParams: Promise<{
     pageSize?: string;
+    search?: string;
     blockedPage?: string;
     paidPage?: string;
     forReleasePage?: string;
@@ -42,7 +45,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
   if (!session) notFound();
 
   const params = await searchParams;
-  const pagination = { pageSize: params.pageSize };
+  const pagination = { pageSize: params.pageSize, search: params.search };
 
   const [blockedResult, paidResult, forReleaseResult, releasedResult] = await Promise.all([
     listPermitIssuanceBucketPaginated("blocked", { page: params.blockedPage, ...pagination }),
@@ -58,7 +61,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
     released: releasedResult.records,
   };
 
-  const baseQueryParams = { pageSize: params.pageSize };
+  const baseQueryParams = { pageSize: params.pageSize, search: params.search };
 
   return (
     <section className="ui-page-stack">
@@ -68,6 +71,36 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
         badge={<RoleBadge roleType="BPLO" />}
       />
 
+      <SectionCard
+        title="Search Permit Issuance Queues"
+        description="Search across all permit issuance queues by application number, business name, applicant, TOP number, or permit/certificate number."
+      >
+        <form method="GET" action="/bplo/permit-issuance" className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          {params.pageSize ? <input type="hidden" name="pageSize" value={params.pageSize} /> : null}
+          <input
+            type="search"
+            name="search"
+            defaultValue={params.search ?? ""}
+            placeholder="Search all permit issuance queues by application no., business name, applicant, TOP no., or permit no...."
+            aria-label="Search permit issuance queues"
+            className={`flex-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--surface)] ${bploFormControlClass}`}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" className={actionButtonStyles("primary", "sm")}>
+              Search
+            </button>
+            {params.search ? (
+              <Link
+                href={params.pageSize ? `/bplo/permit-issuance?pageSize=${params.pageSize}` : "/bplo/permit-issuance"}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Reset
+              </Link>
+            ) : null}
+          </div>
+        </form>
+      </SectionCard>
+
       <div className="space-y-4">
         <ResponsiveDataTable
           title={`Blocked / Awaiting Payment (${blockedResult.totalCount})`}
@@ -75,7 +108,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           switchAt="xl"
           table={
             data.blocked.length === 0 ? (
-              <div className={bploEmptyStateClass}>No blocked applications at the moment.</div>
+              <div className={bploEmptyStateClass}>
+                {params.search
+                  ? `No blocked applications matched "${params.search}".`
+                  : "No blocked applications at the moment."}
+              </div>
             ) : (
               <table className={bploTableClass}>
                 <thead>
@@ -83,8 +120,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                     <th>Application Number</th>
                     <th>Business Name</th>
                     <th>Payment Status</th>
-                    <th>Release Payment</th>
-                    <th>Amount Paid</th>
+                    <th>Annual Assess</th>
                     <th>Block Reason</th>
                     <th>Action</th>
                   </tr>
@@ -100,7 +136,6 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                         </span>
                       </td>
                       <td className="text-[var(--ink-muted)]">₱ {row.requiredReleasePayment.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</td>
-                      <td className="text-[var(--ink-muted)]">₱ {row.amountPaid.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</td>
                       <td className="text-[var(--ink-muted)]">{row.blockingReason ?? "Awaiting payment action"}</td>
                       <td>
                         <button type="button" disabled className={actionButtonStyles("secondary", "sm")}>
@@ -115,7 +150,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           }
           mobile={
             data.blocked.length === 0 ? (
-              <div className="p-4 text-sm text-[var(--ink-muted)]">No blocked applications at the moment.</div>
+              <div className="p-4 text-sm text-[var(--ink-muted)]">
+                {params.search
+                  ? `No blocked applications matched "${params.search}".`
+                  : "No blocked applications at the moment."}
+              </div>
             ) : (
               <div className="space-y-3 p-4">
                 {data.blocked.map((row) => (
@@ -128,8 +167,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                         {row.paymentStatus ? mapPaymentStatusToUi(row.paymentStatus) : "No Payment Reference"}
                       </span>
                     </p>
-                    <p className="ui-caption">Required Release Payment: ₱ {row.requiredReleasePayment.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</p>
-                    <p className="ui-caption">Amount Paid: ₱ {row.amountPaid.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</p>
+                    <p className="ui-caption">Annual Assess: ₱ {row.requiredReleasePayment.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</p>
                     <p className="mt-2 text-xs text-[var(--ink-muted)]">{row.blockingReason ?? "Awaiting payment action"}</p>
                     <div className="mt-3">
                       <button type="button" disabled className={actionButtonStyles("secondary", "sm")}>
@@ -160,7 +198,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           switchAt="xl"
           table={
             data.paid.length === 0 ? (
-              <div className={bploEmptyStateClass}>No records available yet in this section. Paid applications will appear here once payment verification is completed.</div>
+              <div className={bploEmptyStateClass}>
+                {params.search
+                  ? `No paid applications matched "${params.search}".`
+                  : "No records available yet in this section. Paid applications will appear here once payment verification is completed."}
+              </div>
             ) : (
             <table className={bploTableClass}>
               <thead>
@@ -197,9 +239,17 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                     </td>
                     <td className="text-[var(--ink-muted)]">{dateOnly(row.datePaid)}</td>
                     <td>
-                      <Link href={`/bplo/permit-issuance/${row.applicationId}`} className={actionButtonStyles("primary", "sm")}>
-                        {row.applicationType === "CLOSURE" ? "Prepare Certificate" : "Prepare Permit"}
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link href={`/bplo/permit-issuance/${row.applicationId}`} className={actionButtonStyles("primary", "sm")}>
+                          {row.applicationType === "CLOSURE" ? "Prepare Certificate" : "Prepare Permit"}
+                        </Link>
+                        <Link
+                          href={row.applicationType === "CLOSURE" ? `/bplo/permit-issuance/${row.applicationId}/closure-print` : `/bplo/permit-issuance/${row.applicationId}/print`}
+                          className={actionButtonStyles("secondary", "sm")}
+                        >
+                          {row.applicationType === "CLOSURE" ? "Print Certificate" : "Print Permit"}
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -209,7 +259,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           }
           mobile={
             data.paid.length === 0 ? (
-              <div className="p-4 text-sm text-[var(--ink-muted)]">No records available yet in this section.</div>
+              <div className="p-4 text-sm text-[var(--ink-muted)]">
+                {params.search
+                  ? `No paid applications matched "${params.search}".`
+                  : "No records available yet in this section."}
+              </div>
             ) : (
               <div className="space-y-3 p-4">
                 {data.paid.map((row) => (
@@ -217,9 +271,15 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                     <p className="font-mono text-xs text-[var(--ink-muted)]">{row.applicationNumber}</p>
                     <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{row.businessName}</p>
                     <p className="ui-caption">{TYPE_LABEL[row.applicationType] ?? row.applicationType} • Paid: {dateOnly(row.datePaid)}</p>
-                    <div className="mt-3">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <Link href={`/bplo/permit-issuance/${row.applicationId}`} className={actionButtonStyles("primary", "sm")}>
                         {row.applicationType === "CLOSURE" ? "Prepare Certificate" : "Prepare Permit"}
+                      </Link>
+                      <Link
+                        href={row.applicationType === "CLOSURE" ? `/bplo/permit-issuance/${row.applicationId}/closure-print` : `/bplo/permit-issuance/${row.applicationId}/print`}
+                        className={actionButtonStyles("secondary", "sm")}
+                      >
+                        {row.applicationType === "CLOSURE" ? "Print Certificate" : "Print Permit"}
                       </Link>
                     </div>
                   </article>
@@ -246,7 +306,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           switchAt="xl"
           table={
             data.forRelease.length === 0 ? (
-              <div className={bploEmptyStateClass}>No records available yet in this section. Prepared permits and certificates will appear here when ready for release.</div>
+              <div className={bploEmptyStateClass}>
+                {params.search
+                  ? `No for-release applications matched "${params.search}".`
+                  : "No records available yet in this section. Prepared permits and certificates will appear here when ready for release."}
+              </div>
             ) : (
             <table className={bploTableClass}>
               <thead>
@@ -277,7 +341,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                           href={row.applicationType === "CLOSURE" ? `/bplo/permit-issuance/${row.applicationId}/closure-print` : `/bplo/permit-issuance/${row.applicationId}/print`}
                           className={actionButtonStyles("primary", "sm")}
                         >
-                          Print
+                          {row.applicationType === "CLOSURE" ? "Print Certificate" : "Print Permit"}
                         </Link>
                         <Link href={`/bplo/permit-issuance/${row.applicationId}`} className={actionButtonStyles("warning", "sm")}>
                           Release
@@ -292,7 +356,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           }
           mobile={
             data.forRelease.length === 0 ? (
-              <div className="p-4 text-sm text-[var(--ink-muted)]">No records available yet in this section.</div>
+              <div className="p-4 text-sm text-[var(--ink-muted)]">
+                {params.search
+                  ? `No for-release applications matched "${params.search}".`
+                  : "No records available yet in this section."}
+              </div>
             ) : (
               <div className="space-y-3 p-4">
                 {data.forRelease.map((row) => (
@@ -305,7 +373,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                         href={row.applicationType === "CLOSURE" ? `/bplo/permit-issuance/${row.applicationId}/closure-print` : `/bplo/permit-issuance/${row.applicationId}/print`}
                         className={actionButtonStyles("primary", "sm")}
                       >
-                        Print Permit
+                        {row.applicationType === "CLOSURE" ? "Print Certificate" : "Print Permit"}
                       </Link>
                       <Link href={`/bplo/permit-issuance/${row.applicationId}`} className={actionButtonStyles("warning", "sm")}>
                         Release
@@ -335,7 +403,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           switchAt="xl"
           table={
             data.released.length === 0 ? (
-              <div className={bploEmptyStateClass}>No records available yet in this section. Released permits and certificates will appear here for reference.</div>
+              <div className={bploEmptyStateClass}>
+                {params.search
+                  ? `No released applications matched "${params.search}".`
+                  : "No records available yet in this section. Released permits and certificates will appear here for reference."}
+              </div>
             ) : (
             <table className={bploTableClass}>
               <thead>
@@ -368,7 +440,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                           href={row.applicationType === "CLOSURE" ? `/bplo/permit-issuance/${row.applicationId}/closure-print` : `/bplo/permit-issuance/${row.applicationId}/print`}
                           className={actionButtonStyles("primary", "sm")}
                         >
-                          Print
+                          {row.applicationType === "CLOSURE" ? "Print Certificate" : "Print Permit"}
                         </Link>
                         <Link href={`/bplo/permit-issuance/${row.applicationId}`} className={actionButtonStyles("secondary", "sm")}>
                           View
@@ -383,7 +455,11 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
           }
           mobile={
             data.released.length === 0 ? (
-              <div className="p-4 text-sm text-[var(--ink-muted)]">No records available yet in this section.</div>
+              <div className="p-4 text-sm text-[var(--ink-muted)]">
+                {params.search
+                  ? `No released applications matched "${params.search}".`
+                  : "No records available yet in this section."}
+              </div>
             ) : (
               <div className="space-y-3 p-4">
                 {data.released.map((row) => (
@@ -397,7 +473,7 @@ export default async function BploPermitIssuancePage({ searchParams }: PageProps
                         href={row.applicationType === "CLOSURE" ? `/bplo/permit-issuance/${row.applicationId}/closure-print` : `/bplo/permit-issuance/${row.applicationId}/print`}
                         className={actionButtonStyles("primary", "sm")}
                       >
-                        Print Permit
+                        {row.applicationType === "CLOSURE" ? "Print Certificate" : "Print Permit"}
                       </Link>
                       <Link href={`/bplo/permit-issuance/${row.applicationId}`} className={actionButtonStyles("secondary", "sm")}>View</Link>
                     </div>

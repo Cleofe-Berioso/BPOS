@@ -190,7 +190,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([200, 400, 650, 1800, 3000, 4000, 6000]),
     workerFees: buildFees7([200, 200, 400, 1800, 3000, 4000, 6000]),
     assetTierNames: ["Micro Industry", "Cottage Industries A", "Cottage Industries B", "Small-Scale Industries A", "Small-Scale Industries B", "Medium-Scale Industries", "Large-Scale Industries"],
-    workerTierNames: ["Micro Industry (no workers)", "Micro Industry (1–5)", "Cottage Industries A (6–10)", "Small-Scale Industries A (11–50)", "Small-Scale Industries B (51–99)", "Medium-Scale Industries (100–150)", "Large-Scale Industries (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Other Financial Institutions ────────────────────────────────────────
@@ -201,7 +201,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([1000, 3000, 3000, 4000, 5000, 6000, 6000]),
     workerFees: buildFees7([1000, 1000, 3000, 4000, 5000, 6000, 6000]),
     assetTierNames: ["Micro Industry", "Cottage Industry (₱100K–₱250K)", "Cottage Industry (₱250K–₱500K)", "Small Industry (₱500K–₱2M)", "Medium Industry (₱2M–₱5M)", "Large Industry (₱5M–₱20M)", "Large Industry (Over ₱20M)"],
-    workerTierNames: ["Micro Industry (no workers)", "Micro Industry (1–5)", "Cottage Industry (6–10)", "Small Industry (11–50)", "Medium Industry (51–99)", "Large Industry (100–150)", "Large Industry (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Contractors and Service Providers ────────────────────────────────────
@@ -212,7 +212,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([250, 500, 1000, 1500, 3000, 4000, 6000]),
     workerFees: buildFees7([250, 250, 500, 1500, 3000, 4000, 6000]),
     assetTierNames: ["Micro", "Cottage A", "Cottage B", "Small A", "Small B", "Medium", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage A (6–10)", "Small A (11–50)", "Small B (51–99)", "Medium (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Wholesalers / Retailers / Dealers / Distributors ─────────────────────
@@ -223,7 +223,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([200, 500, 1200, 2500, 3500, 5000, 6000]),
     workerFees: buildFees7([200, 200, 500, 2500, 3500, 5000, 6000]),
     assetTierNames: ["Micro", "Cottage A", "Cottage B", "Small A", "Small B", "Medium", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage A (6–10)", "Small A (11–50)", "Small B (51–99)", "Medium (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Transportation Operations ─────────────────────────────────────────────
@@ -237,7 +237,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([4000, 4000, 4000, 4000, 6000, 6000, 10000]),
     workerFees: buildFees7([4000, 4000, 4000, 6000, 6000, 10000, 10000]),
     assetTierNames: ["Small-Scale", "Small-Scale", "Small-Scale", "Small-Scale", "Medium-Scale", "Medium-Scale", "Large-Scale"],
-    workerTierNames: ["Small-Scale (no workers)", "Small-Scale (1–5)", "Small-Scale (6–10)", "Medium-Scale (11–50)", "Medium-Scale (51–99)", "Large-Scale (100–150)", "Large-Scale (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Communications ────────────────────────────────────────────────────────
@@ -249,7 +249,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([500, 1500, 1500, 3000, 5000, 8000, 8000]),
     workerFees: buildFees7([500, 500, 1500, 3000, 5000, 8000, 8000]),
     assetTierNames: ["Micro", "Cottage", "Cottage", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Lessors of Real Estate – Land ─────────────────────────────────────────
@@ -259,7 +259,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([500, 1000, 1000, 1500, 2500, 4000, 4000]),
     workerFees: buildFees7([500, 500, 1000, 1500, 2500, 4000, 4000]),
     assetTierNames: ["Micro", "Cottage", "Cottage", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Lessors of Real Estate – Commercial Buildings ─────────────────────────
@@ -269,7 +269,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([500, 1000, 1000, 2000, 3000, 5000, 5000]),
     workerFees: buildFees7([500, 500, 1000, 2000, 3000, 5000, 5000]),
     assetTierNames: ["Micro", "Cottage", "Cottage", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Hotels, Motels, Pension Houses, Apartelles ────────────────────────────
@@ -281,7 +281,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([800, 800, 1500, 1500, 2500, 4000, 4000]),
     workerFees: buildFees7([800, 800, 800, 1500, 2500, 4000, 4000]),
     assetTierNames: ["Cottage (below ₱100K)", "Cottage", "Small", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Cottage (no workers)", "Cottage (1–5)", "Cottage (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Lodging / Boarding Houses ─────────────────────────────────────────────
@@ -291,7 +291,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([300, 500, 500, 800, 1200, 2000, 2000]),
     workerFees: buildFees7([300, 300, 500, 800, 1200, 2000, 2000]),
     assetTierNames: ["Micro", "Cottage", "Cottage", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Amusement Places ──────────────────────────────────────────────────────
@@ -301,7 +301,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([300, 500, 500, 1000, 2000, 3000, 3000]),
     workerFees: buildFees7([300, 300, 500, 1000, 2000, 3000, 3000]),
     assetTierNames: ["Micro", "Cottage", "Cottage", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Restaurants, Cafés, Catering Services ────────────────────────────────
@@ -312,7 +312,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([300, 500, 500, 1000, 2500, 3000, 3000]),
     workerFees: buildFees7([300, 300, 500, 1000, 2500, 3000, 3000]),
     assetTierNames: ["Micro", "Cottage", "Cottage", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Micro (no workers)", "Micro (1–5)", "Cottage (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // ── Other Industrial Companies ───────────────────────────────────────────
@@ -324,7 +324,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([3000, 3000, 3000, 3000, 5000, 10000, 10000]),
     workerFees: buildFees7([3000, 3000, 3000, 3000, 5000, 10000, 10000]),
     assetTierNames: ["Small", "Small", "Small", "Small", "Medium", "Large", "Large"],
-    workerTierNames: ["Small (no workers)", "Small (1–5)", "Small (6–10)", "Small (11–50)", "Medium (51–99)", "Large (100–150)", "Large (200+)"],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 
   // LIQUOR_TOBACCO fee table intentionally omitted here —
@@ -340,15 +340,7 @@ const FEE_TABLES: Partial<Record<BusinessCategory, CategoryFeeTable>> = {
     assetFees:  buildFees7([200, 500, 1200, 2500, 3500, 5000, 6000]),
     workerFees: buildFees7([200, 200, 500, 2500, 3500, 5000, 6000]),
     assetTierNames: [...DEFAULT_CLASSIFICATIONS],
-    workerTierNames: [
-      "Micro Industry (no workers)",
-      "Micro Industry (1–5)",
-      "Cottage Industries A (6–10)",
-      "Small-Scale Industries A (11–50)",
-      "Small-Scale Industries B (51–99)",
-      "Medium-Scale Industries (100–150)",
-      "Large-Scale Industries (200+)",
-    ],
+    workerTierNames: [...DEFAULT_CLASSIFICATIONS],
   },
 };
 

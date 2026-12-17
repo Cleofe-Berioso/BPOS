@@ -6,9 +6,52 @@ import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
 import { SuperAdminReportExportCard } from "@/components/superadmin/superadmin-report-export-card";
 import { MunicipalDocumentHeader, IT_DEPARTMENT_HEADING } from "@/components/ui/municipal-document-header";
-import { listSuperAdminBusinessLocations } from "@/lib/business-location";
 import { getSuperAdminReportsSummary } from "@/lib/superadmin-data";
 import { formatReportTimestamp } from "@/lib/printable-reports";
+import {
+  ReportRecordViewTrigger,
+  type ReportRecordViewPayload,
+} from "@/components/print/reports/report-record-view-modal";
+
+function buildHubViewPayload(input: {
+  title: string;
+  value: string | number;
+  narrative: string;
+  category: string;
+  generatedAt: string;
+  peers: Array<{ label: string; value: string | number; hint?: string }>;
+  notes?: string[];
+  href?: string;
+}): ReportRecordViewPayload {
+  const valueText = typeof input.value === "number" ? input.value.toLocaleString("en-PH") : input.value;
+  return {
+    title: input.title,
+    subtitle: `System Reports Hub • ${input.category}`,
+    badge: valueText,
+    summary: {
+      headline: `${input.title}: ${valueText}`,
+      narrative: input.narrative,
+      kpis: [{ label: input.title, value: input.value }, ...input.peers.slice(0, 3)],
+    },
+    generalInfo: [
+      { label: "Metric", value: input.title },
+      { label: "Recorded Value", value: valueText },
+      { label: "Category", value: input.category },
+      { label: "Report", value: "System Reports Hub" },
+      { label: "Generated At", value: input.generatedAt },
+      { label: "Responsible Office", value: "IT Administrator (read-only oversight)" },
+    ],
+    details: {
+      fields: input.peers.map((peer) => ({
+        label: peer.label,
+        value: `${typeof peer.value === "number" ? peer.value.toLocaleString("en-PH") : peer.value}${peer.hint ? ` — ${peer.hint}` : ""}`,
+      })),
+      notes: input.notes,
+    },
+    actionHref: input.href,
+    actionLabel: input.href ? "Open printable report →" : undefined,
+  };
+}
 
 function percentOf(part: number, whole: number): string {
   if (whole <= 0) return "0%";
@@ -50,10 +93,7 @@ function statusInterpretation(status: string, count: number, total: number): str
 }
 
 export default async function SuperAdminReportsPage() {
-  const [reports, locationRows] = await Promise.all([
-    getSuperAdminReportsSummary(),
-    listSuperAdminBusinessLocations(),
-  ]);
+  const reports = await getSuperAdminReportsSummary();
   const totalNew = reports.applicationsByType.find((row) => row.type === "NEW")?.count ?? 0;
   const totalRenewal = reports.applicationsByType.find((row) => row.type === "RENEWAL")?.count ?? 0;
   const totalClosure = reports.applicationsByType.find((row) => row.type === "CLOSURE")?.count ?? 0;
@@ -66,13 +106,93 @@ export default async function SuperAdminReportsPage() {
     reports.applicationsByStatus.find((row) => row.status === "Returned for Correction")?.count ?? 0;
   const releasedCount =
     reports.applicationsByStatus.find((row) => row.status === "Released")?.count ?? 0;
-  const revokedCount =
-    reports.applicationsByStatus.find((row) => row.status === "Revoked")?.count ?? 0;
   const generatedAt = formatReportTimestamp(new Date());
-
-  const verifiedLocations = locationRows.filter((row) => row.status === "VERIFIED").length;
-  const pendingLocations = locationRows.filter((row) => row.status === "PENDING").length;
-  const needsCorrectionLocations = locationRows.filter((row) => row.status === "NEEDS_CORRECTION").length;
+  const typePeers = reports.applicationsByType.map((row) => ({
+    label: `${row.type} applications`,
+    value: row.count,
+    hint: `${percentOf(row.count, totalTyped)} of typed filings`,
+  }));
+  const statusPeers = reports.applicationsByStatus
+    .filter((row) => row.count > 0)
+    .map((row) => ({ label: row.status, value: row.count, hint: statusInterpretation(row.status, row.count, totalByStatus) }));
+  const kpiViews: Record<string, ReportRecordViewPayload> = {
+    new: buildHubViewPayload({
+      title: "Total New",
+      value: totalNew,
+      narrative: `${totalNew.toLocaleString("en-PH")} first-time registrations (${percentOf(totalNew, totalTyped)} of typed filings).`,
+      category: "Filing Mix",
+      generatedAt,
+      peers: typePeers,
+      notes: ["Drives first-time verification, requirements validation, and map pinning."],
+      href: "/superadmin/reports/print/applications?applicationType=NEW",
+    }),
+    renewal: buildHubViewPayload({
+      title: "Total Renewal",
+      value: totalRenewal,
+      narrative: `${totalRenewal.toLocaleString("en-PH")} renewals (${percentOf(totalRenewal, totalTyped)} of typed filings).`,
+      category: "Filing Mix",
+      generatedAt,
+      peers: typePeers,
+      notes: ["Drives recurring assessment, surcharge/interest checks, and renewal notices."],
+      href: "/superadmin/reports/print/applications?applicationType=RENEWAL",
+    }),
+    closure: buildHubViewPayload({
+      title: "Total Closure",
+      value: totalClosure,
+      narrative: `${totalClosure.toLocaleString("en-PH")} closure filings (${percentOf(totalClosure, totalTyped)} of typed filings).`,
+      category: "Filing Mix",
+      generatedAt,
+      peers: typePeers,
+      notes: ["Drives closure documents, settlement, and certificate issuance."],
+      href: "/superadmin/reports/print/closures",
+    }),
+    released: buildHubViewPayload({
+      title: "Released Permits",
+      value: reports.releasedPermits,
+      narrative: `${reports.releasedPermits.toLocaleString("en-PH")} business permits are marked RELEASED; ${reports.closureCertificates.toLocaleString("en-PH")} closure certificates are also released.`,
+      category: "Completion",
+      generatedAt,
+      peers: [
+        { label: "Released permits", value: reports.releasedPermits },
+        { label: "Closure certificates", value: reports.closureCertificates },
+        { label: "Applications in Released status", value: releasedCount },
+      ],
+      href: "/superadmin/reports/print/business-registry",
+    }),
+    bplo: buildHubViewPayload({
+      title: "BPLO Activity Count",
+      value: reports.bploActivityCount,
+      narrative: `${reports.bploActivityCount.toLocaleString("en-PH")} workflow history actions were performed by BPLO actors.`,
+      category: "Activity",
+      generatedAt,
+      peers: [
+        { label: "BPLO actions", value: reports.bploActivityCount },
+        { label: "Pending BPLO review", value: pendingReview },
+        { label: "Returned for correction", value: returnedCount },
+      ],
+      href: "/superadmin/reports/print/audit-trail?actorRole=BPLO",
+    }),
+  };
+  const statusView = (status: string, count: number): ReportRecordViewPayload =>
+    buildHubViewPayload({
+      title: status,
+      value: count,
+      narrative: statusInterpretation(status, count, totalByStatus),
+      category: "Applications by Status",
+      generatedAt,
+      peers: statusPeers,
+      href: "/superadmin/reports/print/applications",
+    });
+  const typeView = (type: string, count: number, meaning: string): ReportRecordViewPayload =>
+    buildHubViewPayload({
+      title: `${type} applications`,
+      value: count,
+      narrative: `${percentOf(count, totalTyped)} of typed filings — ${meaning}`,
+      category: "Applications by Type",
+      generatedAt,
+      peers: typePeers,
+      href: `/superadmin/reports/print/applications?applicationType=${type}`,
+    });
 
   return (
     <section className="ui-page-stack pb-12">
@@ -118,52 +238,55 @@ export default async function SuperAdminReportsPage() {
             {reports.releasedPermits.toLocaleString("en-PH")} business permits and{" "}
             {reports.closureCertificates.toLocaleString("en-PH")} closure certificates are recorded as released documents.
           </p>
-          <p>
-            <strong className="text-[var(--foreground)]">Compliance follow-through:</strong>{" "}
-            {revokedCount > 0
-              ? `${revokedCount.toLocaleString("en-PH")} revoked applications appear in status inventory — confirm related businesses still appear in closure processing where required.`
-              : "No revoked applications currently appear in the status inventory."}
-          </p>
-          <p>
-            <strong className="text-[var(--foreground)]">Location integrity:</strong>{" "}
-            {locationRows.length.toLocaleString("en-PH")} mapped business locations —{" "}
-            {verifiedLocations.toLocaleString("en-PH")} verified, {pendingLocations.toLocaleString("en-PH")} pending,{" "}
-            {needsCorrectionLocations.toLocaleString("en-PH")} needing correction.
-          </p>
         </div>
       </SectionCard>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <StatCard
-          title="Total New"
-          value={totalNew.toLocaleString("en-PH")}
-          subtitle={`${percentOf(totalNew, totalTyped)} — first-time registrations`}
-          tone="blue"
-        />
-        <StatCard
-          title="Total Renewal"
-          value={totalRenewal.toLocaleString("en-PH")}
-          subtitle={`${percentOf(totalRenewal, totalTyped)} — continuing businesses`}
-          tone="amber"
-        />
-        <StatCard
-          title="Total Closure"
-          value={totalClosure.toLocaleString("en-PH")}
-          subtitle={`${percentOf(totalClosure, totalTyped)} — exit / retirement filings`}
-          tone="slate"
-        />
-        <StatCard
-          title="Released Permits"
-          value={reports.releasedPermits.toLocaleString("en-PH")}
-          subtitle="Business permits marked RELEASED"
-          tone="green"
-        />
-        <StatCard
-          title="BPLO Activity Count"
-          value={reports.bploActivityCount.toLocaleString("en-PH")}
-          subtitle="History actions performed by BPLO actors"
-          tone="slate"
-        />
+        <div className="space-y-1.5">
+          <StatCard
+            title="Total New"
+            value={totalNew.toLocaleString("en-PH")}
+            subtitle={`${percentOf(totalNew, totalTyped)} — first-time registrations`}
+            tone="blue"
+          />
+            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.new} /></div>
+        </div>
+        <div className="space-y-1.5">
+          <StatCard
+            title="Total Renewal"
+            value={totalRenewal.toLocaleString("en-PH")}
+            subtitle={`${percentOf(totalRenewal, totalTyped)} — continuing businesses`}
+            tone="amber"
+          />
+            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.renewal} /></div>
+        </div>
+        <div className="space-y-1.5">
+          <StatCard
+            title="Total Closure"
+            value={totalClosure.toLocaleString("en-PH")}
+            subtitle={`${percentOf(totalClosure, totalTyped)} — exit / retirement filings`}
+            tone="slate"
+          />
+            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.closure} /></div>
+        </div>
+        <div className="space-y-1.5">
+          <StatCard
+            title="Released Permits"
+            value={reports.releasedPermits.toLocaleString("en-PH")}
+            subtitle="Business permits marked RELEASED"
+            tone="green"
+          />
+            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.released} /></div>
+        </div>
+        <div className="space-y-1.5">
+          <StatCard
+            title="BPLO Activity Count"
+            value={reports.bploActivityCount.toLocaleString("en-PH")}
+            subtitle="History actions performed by BPLO actors"
+            tone="slate"
+          />
+            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.bplo} /></div>
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -189,6 +312,7 @@ export default async function SuperAdminReportsPage() {
                     <span className="text-sm font-semibold tabular-nums text-[var(--foreground)]">
                       {row.count.toLocaleString("en-PH")}
                     </span>
+                    <ReportRecordViewTrigger size="xs" payload={statusView(row.status, row.count)} />
                   </div>
                 ))}
             </div>
@@ -224,6 +348,7 @@ export default async function SuperAdminReportsPage() {
                     <span className="text-sm font-semibold tabular-nums text-[var(--foreground)]">
                       {row.count.toLocaleString("en-PH")}
                     </span>
+                    <ReportRecordViewTrigger size="xs" payload={typeView(row.type, row.count, meaning)} />
                   </div>
                 );
               })}

@@ -159,7 +159,7 @@ function toYear(value: Date | null | undefined): string {
 
 function toPermitExpiry(value: Date | null | undefined): string | null {
   if (!value) return null;
-  return new Date(Date.UTC(value.getUTCFullYear(), 11, 31, 23, 59, 59, 999)).toISOString();
+  return new Date(new Date(value.getTime()).setFullYear(value.getFullYear() + 1)).toISOString();
 }
 
 function toPrintableSnapshot(app: {
@@ -231,7 +231,7 @@ function toBusinessPermitPrintData(app: {
   const baseYear = issuedAt ? issuedAt.getUTCFullYear() : new Date().getUTCFullYear();
   const permitYear = isRenewal ? baseYear + 1 : baseYear;
   const validUntilDate = issuedAt
-    ? new Date(Date.UTC(permitYear, 11, 31, 23, 59, 59, 999))
+    ? new Date(new Date(issuedAt.getTime()).setFullYear(issuedAt.getFullYear() + 1))
     : null;
 
   return {
@@ -283,30 +283,71 @@ function toClosureReason(formData: unknown): string {
   return "-";
 }
 
-function toClosureCertificatePrintData(app: {
-  applicationNumber: string;
-  formData: unknown;
-  applicant: {
-    name: string;
-  };
-  permitIssuance: {
-    documentNumber: string;
-    issuedAt: Date;
-  } | null;
-  businessRecord: {
-    closedAt: Date | null;
-  } | null;
-  feeAssessment: {
-    assessmentNumber: string;
-    releasePaymentAmount: any;
-    remainingBalance: any;
-    amountPaid: any;
-  } | null;
-  paymentReferences: Array<{
-    transactionNumber: string;
-    paymentDate: Date;
-  }>;
-}): ClosureCertificatePrintData {
+export async function getDepartmentHeadName(): Promise<string> {
+  try {
+    const deptHead = await prisma.user.findFirst({
+      where: {
+        role: "DEPARTMENT_HEAD",
+        isActive: true,
+      },
+      select: {
+        firstName: true,
+        middleName: true,
+        lastName: true,
+        suffix: true,
+        name: true,
+      },
+      orderBy: {
+        updatedAt: "desc",
+      },
+    });
+
+    if (!deptHead) return "Gracee A. Platino";
+
+    const first = deptHead.firstName?.trim();
+    const last = deptHead.lastName?.trim();
+    const mid = deptHead.middleName?.trim();
+    const suf = deptHead.suffix?.trim();
+
+    if (first && last) {
+      const midInitial = mid ? ` ${mid[0].toUpperCase()}.` : "";
+      const suffixPart = suf ? ` ${suf}` : "";
+      return `${first}${midInitial} ${last}${suffixPart}`;
+    }
+
+    return deptHead.name?.trim() || "Gracee A. Platino";
+  } catch {
+    return "Gracee A. Platino";
+  }
+}
+
+function toClosureCertificatePrintData(
+  app: {
+    applicationNumber: string;
+    formData: unknown;
+    applicant: {
+      name: string;
+    };
+    permitIssuance: {
+      documentNumber: string;
+      issuedAt: Date;
+    } | null;
+    businessRecord: {
+      closedAt: Date | null;
+    } | null;
+    feeAssessment: {
+      assessmentNumber: string;
+      releasePaymentAmount: any;
+      remainingBalance: any;
+      amountPaid: any;
+    } | null;
+    paymentReferences: Array<{
+      transactionNumber: string;
+      paymentDate: Date;
+    }>;
+  },
+  departmentHeadName = "Gracee A. Platino"
+): ClosureCertificatePrintData {
   const formData = app.formData;
   const ownerName = readText(formData, "ownerName", "");
   const applicantName = app.applicant?.name?.trim() ?? "";
@@ -341,7 +382,7 @@ function toClosureCertificatePrintData(app: {
     certificationStatement:
       "This certifies that the business has completed the required closure processing and has been officially recorded as closed/ceased operation.",
     signatories: {
-      departmentHeadOfBplo: "Gracee",
+      departmentHeadOfBplo: departmentHeadName || "Gracee A. Platino",
       bploOfficer: "BPLO Officer",
       municipalTreasurerOrAuthorizedOfficer: "Municipal Treasurer / Authorized Officer",
     },
@@ -649,9 +690,11 @@ export async function getBploClosureCertificatePrintAccess(
     };
   }
 
+  const departmentHeadName = await getDepartmentHeadName();
+
   return {
     ok: true,
-    certificate: toClosureCertificatePrintData(app),
+    certificate: toClosureCertificatePrintData(app, departmentHeadName),
   };
 }
 
@@ -683,8 +726,10 @@ export async function getApplicantClosureCertificatePrintAccess(
     };
   }
 
+  const departmentHeadName = await getDepartmentHeadName();
+
   return {
     ok: true,
-    certificate: toClosureCertificatePrintData(app),
+    certificate: toClosureCertificatePrintData(app, departmentHeadName),
   };
 }

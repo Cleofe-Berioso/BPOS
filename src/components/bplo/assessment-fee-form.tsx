@@ -17,6 +17,7 @@ import { actionButtonStyles } from "@/components/ui/action-button";
 import { FormField } from "@/components/ui/form-field";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { SectionCard } from "@/components/ui/section-card";
+import { TaxOrderOfPaymentPrintTemplate } from "@/components/print/tax-order-of-payment-template";
 
 interface Props {
   detail: AssessmentDetail;
@@ -76,6 +77,7 @@ export function AssessmentFeeForm({ detail }: Props) {
   const [savedAssessment, setSavedAssessment] = useState<SavedAssessment | null>(existing);
   const [isSaving, setIsSaving] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const editableLineItems = lineItems.filter((item) => !item.isSystemGenerated);
@@ -242,7 +244,7 @@ export function AssessmentFeeForm({ detail }: Props) {
       {detail.hasTaxIncentives ? (
         <InfoBanner
           title="Applicant has a declared tax incentive"
-          description="This applicant declared a government-granted tax incentive during application. Verify the uploaded Tax Incentive Certificate/Proof before finalizing the assessment."
+          description="This applicant has an approved government-granted tax incentive. Contact applicant to process tax exception."
           variant="warning"
         />
       ) : null}
@@ -414,30 +416,32 @@ export function AssessmentFeeForm({ detail }: Props) {
         </SectionCard>
       ) : null}
 
-      <SectionCard title="TOP Summary" description="Assessment totals are recalculated on the server during draft save and TOP generation.">
-        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-3">
-          <SummaryTile
-            label="Mode of Payment"
-            value={displayPaymentFrequency ? PAYMENT_FREQ_LABELS[displayPaymentFrequency] : "Not selected"}
-            helper="Applicant-selected frequency (read-only for BPLO)."
-          />
-          <SummaryTile label="Total Amount" value={`₱ ${totalAmount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`} />
-          <SummaryTile label="Remaining Balance" value={`₱ ${remainingBalance.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`} />
-        </div>
-
-        <div className="mt-4">
-          <FormField label="Remarks" hint="Explain manual adjustments or special cases for audit review.">
-            <textarea
-              rows={4}
-              aria-label="Remarks"
-              value={remarks}
-              disabled={!isEditable}
-              onChange={(event) => setRemarks(event.target.value)}
-              className={bploFormControlClass}
+      {detail.applicationType !== "CLOSURE" ? (
+        <SectionCard title="TOP Summary" description="Assessment totals are recalculated on the server during draft save and TOP generation.">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-2">
+            <SummaryTile
+              label="Mode of Payment"
+              value={displayPaymentFrequency ? PAYMENT_FREQ_LABELS[displayPaymentFrequency] : "Not selected"}
+              helper="Applicant-selected frequency (read-only for BPLO)."
             />
-          </FormField>
-        </div>
-      </SectionCard>
+            <SummaryTile label="Total Annual Amount" value={`₱ ${totalAmount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`} />
+          </div>
+
+          <div className="mt-4">
+            <FormField label="Remarks" hint="Explain manual adjustments or special cases for audit review.">
+              <textarea
+                rows={4}
+                aria-label="Remarks"
+                value={remarks}
+                maxLength={250}
+                disabled={!isEditable}
+                onChange={(event) => setRemarks(event.target.value)}
+                className={bploFormControlClass}
+              />
+            </FormField>
+          </div>
+        </SectionCard>
+      ) : null}
 
       <SectionCard
         title="Actions"
@@ -447,6 +451,13 @@ export function AssessmentFeeForm({ detail }: Props) {
             <Link href="/bplo/assessment-fees" className={actionButtonStyles("ghost", "md")}>
               Back to Queue
             </Link>
+            <button
+              type="button"
+              onClick={() => setShowPrintModal(true)}
+              className={actionButtonStyles("secondary", "md")}
+            >
+              Print Assessment / TOP
+            </button>
             {isEditable ? (
               <button
                 type="button"
@@ -476,6 +487,54 @@ export function AssessmentFeeForm({ detail }: Props) {
           Applicant payment submission becomes available only after TOP generation. Payment verification and permit issuance continue in their own modules.
         </p>
       </SectionCard>
+
+      {showPrintModal ? (
+        <TaxOrderOfPaymentPrintTemplate
+          documentTitle={
+            savedAssessment?.status === "GENERATED"
+              ? "TAX ORDER OF PAYMENT (TOP)"
+              : "TAX ORDER OF PAYMENT / FEE ASSESSMENT SHEET"
+          }
+          topNumber={savedAssessment?.assessmentNumber ?? "DRAFT-TOP"}
+          applicationNumber={detail.applicationNumber}
+          businessName={detail.businessName}
+          ownerName={detail.applicant.name}
+          applicationType={detail.applicationType}
+          paymentMode={
+            detail.applicationType === "CLOSURE"
+              ? "Full Payment Required"
+              : displayPaymentFrequency
+                ? PAYMENT_FREQ_LABELS[displayPaymentFrequency] ?? displayPaymentFrequency
+                : "Not selected"
+          }
+          status={savedAssessment?.status ?? "DRAFT"}
+          issuedAt={
+            savedAssessment?.generatedAt
+              ? new Date(savedAssessment.generatedAt).toLocaleDateString("en-PH", {
+                  year: "numeric",
+                  month: "short",
+                  day: "numeric",
+                })
+              : new Date().toLocaleDateString("en-PH", {
+                  year: "numeric",
+                  month: "short",
+                  day: "numeric",
+                })
+          }
+          items={lineItems
+            .filter((item) => item.description.trim() || item.amount > 0)
+            .map((item) => ({
+              id: item.id,
+              description: item.description,
+              category: item.isSystemGenerated ? "System-Generated Fee" : "Assessed Fee",
+              amount: item.amount,
+            }))}
+          unpaidTaxAmount={detail.applicationType === "CLOSURE" ? closurePaymentDues : 0}
+          totalAmount={totalAmount}
+          remarks={remarks.trim() || null}
+          onClose={() => setShowPrintModal(false)}
+        />
+      ) : null}
     </div>
   );
 }

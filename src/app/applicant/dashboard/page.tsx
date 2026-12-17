@@ -70,7 +70,7 @@ export default async function ApplicantDashboard() {
           <DashboardQueueCard
             title="Draft / New Filing"
             description="Start or continue an application."
-            count={metrics.summary.totalApplications}
+            count={metrics.summary.draftApplications}
             href="/applicant/application"
             tone="success"
             icon={<FileText className="h-4 w-4" />}
@@ -127,13 +127,25 @@ export default async function ApplicantDashboard() {
                 title="Active Permit Validity Remaining"
                 description={
                   metrics.permitValidity.isExpired
-                    ? `Expired on ${new Date(metrics.permitValidity.expirationDate).toLocaleDateString("en-PH")}`
-                    : `Expires on ${new Date(metrics.permitValidity.expirationDate).toLocaleDateString("en-PH")}`
+                    ? `1-year permit validity completed on ${new Date(metrics.permitValidity.renewalEligibleAt ?? metrics.permitValidity.expirationDate).toLocaleDateString("en-PH")}. Status automatically updated to For Renewal.`
+                    : `Active (Valid for 1 Year) • Auto-updates to For Renewal on ${new Date(metrics.permitValidity.renewalEligibleAt ?? metrics.permitValidity.expirationDate).toLocaleDateString("en-PH")} (${metrics.permitValidity.daysUntilRenewal ?? metrics.permitValidity.daysRemaining ?? 0} day(s) remaining before renewal is allowed)`
                 }
                 value={metrics.permitValidity.daysRemaining ?? 0}
                 max={metrics.permitValidity.totalValidityDays ?? 365}
                 unit="Days remaining"
               />
+              {metrics.permitValidity.isExpired ? (
+                <InfoBanner
+                  title="Permit is now For Renewal (1-Year Term Completed)"
+                  description="One (1) full year has passed since your permit was issued. Your permit status has automatically changed to For Renewal."
+                  variant="warning"
+                  action={
+                    <Link href="/applicant/application/renewal" className={actionButtonStyles("primary", "sm")}>
+                      Proceed to Renewal
+                    </Link>
+                  }
+                />
+              ) : null}
               <div className="grid gap-3 sm:grid-cols-2">
                 <StatCard
                   title="Permit Number"
@@ -143,9 +155,9 @@ export default async function ApplicantDashboard() {
                 />
                 <StatCard
                   title="Validity State"
-                  value={metrics.permitValidity.isExpired ? "Expired" : `${metrics.permitValidity.daysRemaining ?? 0} Days`}
+                  value={metrics.permitValidity.isExpired ? "For Renewal" : `Active (${metrics.permitValidity.daysRemaining ?? 0}d left)`}
                   subtitle={metrics.permitValidity.applicationNumber ? `Application ${metrics.permitValidity.applicationNumber}` : ""}
-                  tone={metrics.permitValidity.isExpired ? "red" : "green"}
+                  tone={metrics.permitValidity.isExpired ? "amber" : "green"}
                 />
               </div>
             </div>

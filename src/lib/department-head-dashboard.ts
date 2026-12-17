@@ -101,8 +101,12 @@ const getCachedDepartmentHeadDashboardMetrics = cache(async (): Promise<Departme
     }),
     prisma.inspection.findMany({
       where: {
+        status: "VERIFIED_NON_COMPLIANT",
         complianceStatus: "NON_COMPLIANT",
-        decidedById: { not: null },
+        revocationDecision: null,
+        application: {
+          status: "REVOCATION_REVIEW",
+        },
       },
       select: {
         businessRecord: {
@@ -212,7 +216,7 @@ const getCachedDepartmentHeadDashboardMetrics = cache(async (): Promise<Departme
 
 /**
  * Get count of applications pending Department Head approval.
- * These are applications with status DEPARTMENT_HEAD_REVIEW.
+ * Matches the Application Approval queue (status DEPARTMENT_HEAD_REVIEW).
  */
 export async function getPendingApplicationApprovalsCount(): Promise<number> {
   const count = await prisma.businessApplication.count({
@@ -224,28 +228,39 @@ export async function getPendingApplicationApprovalsCount(): Promise<number> {
 }
 
 /**
- * Get count of flagged cases (DH-verified non-compliant inspections).
- * These are inspections where compliance status is NON_COMPLIANT and DH has already decided.
+ * Get count of flagged cases matching the actual Flagged Cases queue.
+ * These are verified non-compliant inspections under active revocation review without a decision yet.
  */
 export async function getPendingFlaggedCasesCount(): Promise<number> {
   const count = await prisma.inspection.count({
     where: {
+      status: "VERIFIED_NON_COMPLIANT",
       complianceStatus: "NON_COMPLIANT",
-      decidedById: { not: null },
+      revocationDecision: null,
+      application: {
+        status: "REVOCATION_REVIEW",
+      },
     },
   });
   return count;
 }
 
 /**
- * Get count of businesses under restriction.
- * These are businesses with revoked permits (inspection status REVOKED with revocation decision APPROVED).
+ * Get count of businesses under restriction matching the Restrictions List.
+ * These are businesses with approved revocation, inactive business status, and revoked application status.
  */
 export async function getBusinessesUnderRestrictionCount(): Promise<number> {
   const count = await prisma.inspection.count({
     where: {
-      status: "REVOKED",
       revocationDecision: "APPROVED",
+      status: "REVOKED",
+      decidedAt: { not: null },
+      application: {
+        status: "REVOKED",
+      },
+      businessRecord: {
+        businessStatus: "INACTIVE",
+      },
     },
   });
   return count;
@@ -253,13 +268,18 @@ export async function getBusinessesUnderRestrictionCount(): Promise<number> {
 
 /**
  * Get count of revocation recommendations.
- * These are non-compliant inspections awaiting revocation decision.
+ * These are flagged cases with Severe category only.
  */
 export async function getRevocationRecommendationsCount(): Promise<number> {
   const count = await prisma.inspection.count({
     where: {
-      status: "REVOCATION_REVIEW",
+      status: "VERIFIED_NON_COMPLIANT",
+      complianceStatus: "NON_COMPLIANT",
       revocationDecision: null,
+      violationSeverity: "SEVERE",
+      application: {
+        status: "REVOCATION_REVIEW",
+      },
     },
   });
   return count;

@@ -101,7 +101,7 @@ type PenaltyResponse = { penalties?: Penalties; error?: string };
 type ExtensionResponse = { extensions?: RenewalExtension[]; error?: string };
 
 function formatDate(value: string): string {
-  return new Date(value).toLocaleString("en-PH");
+  return new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
 }
 
 function formatAmount(value: number): string {
@@ -109,7 +109,7 @@ function formatAmount(value: number): string {
 }
 
 function formatExtensionPeriod(startDate: string, endDate: string): string {
-  return `${new Date(startDate).toLocaleDateString("en-PH")} - ${new Date(endDate).toLocaleDateString("en-PH")}`;
+  return `${new Date(startDate).toLocaleDateString("en-PH", { timeZone: "Asia/Manila" })} - ${new Date(endDate).toLocaleDateString("en-PH", { timeZone: "Asia/Manila" })}`;
 }
 
 function extensionStatus(extension: RenewalExtension) {
@@ -161,6 +161,7 @@ export function SuperAdminFeeSettingsManager() {
 
   const [feePage, setFeePage] = useState(1);
   const [feePageSize, setFeePageSize] = useState<PaginationPageSize>(25);
+  const [feeSearchQuery, setFeeSearchQuery] = useState("");
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [isDeletingCategory, setIsDeletingCategory] = useState(false);
@@ -289,19 +290,35 @@ export function SuperAdminFeeSettingsManager() {
     setBatchFees(next);
   }, [selectedCategory?.key, feeItems]);
 
+  const filteredFeeItems = useMemo(() => {
+    const query = feeSearchQuery.trim().toLowerCase();
+    if (!query) return feeItems;
+    return feeItems.filter((item) => {
+      const categoryLabel = categoryLabelMap.get(item.category) ?? item.category;
+      return [
+        categoryLabel,
+        item.category,
+        item.classification,
+        String(item.amount),
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+    });
+  }, [categoryLabelMap, feeItems, feeSearchQuery]);
+
   const feePagination = useMemo(() => {
-    const totalCount = feeItems.length;
+    const totalCount = filteredFeeItems.length;
     const totalPages = totalCount === 0 ? 1 : Math.ceil(totalCount / feePageSize);
     const page = Math.min(feePage, totalPages);
     const start = (page - 1) * feePageSize;
 
     return {
-      items: feeItems.slice(start, start + feePageSize),
+      items: filteredFeeItems.slice(start, start + feePageSize),
       totalCount,
       totalPages,
       page,
     };
-  }, [feeItems, feePage, feePageSize]);
+  }, [filteredFeeItems, feePage, feePageSize]);
 
   useEffect(() => {
     const totalPages = feeItems.length === 0 ? 1 : Math.ceil(feeItems.length / feePageSize);
@@ -1044,6 +1061,31 @@ export function SuperAdminFeeSettingsManager() {
         </form>
 
         <div className="mt-4">
+          <div className="mb-3 flex items-center gap-2">
+            <input
+              type="search"
+              value={feeSearchQuery}
+              onChange={(event) => {
+                setFeeSearchQuery(event.target.value);
+                setFeePage(1);
+              }}
+              placeholder="Search fee entries by category, line of business, classification, or amount…"
+              aria-label="Search configured fee table entries"
+              className={`flex-1 ${superadminFormControlClass}`}
+            />
+            {feeSearchQuery.trim() ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFeeSearchQuery("");
+                  setFeePage(1);
+                }}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
           <ResponsiveDataTable
             title="Configured Fee Table Entries"
             description={
@@ -1053,9 +1095,16 @@ export function SuperAdminFeeSettingsManager() {
             }
             switchAt="xl"
             table={
-              feeItems.length === 0 && !isLoading ? (
+              filteredFeeItems.length === 0 && !isLoading ? (
                 <div className="p-5">
-                  <EmptyState title="No fee configuration entries yet" description="Add entries to override hardcoded fee defaults." />
+                  <EmptyState
+                    title={feeItems.length === 0 ? "No fee configuration entries yet" : "No matching fee entries"}
+                    description={
+                      feeItems.length === 0
+                        ? "Add entries to override hardcoded fee defaults."
+                        : "Try adjusting or clearing your search query."
+                    }
+                  />
                 </div>
               ) : (
                 <table className={superadminTableClass}>
@@ -1091,9 +1140,16 @@ export function SuperAdminFeeSettingsManager() {
               )
             }
             mobile={
-              feeItems.length === 0 && !isLoading ? (
+              filteredFeeItems.length === 0 && !isLoading ? (
                 <div className="p-5">
-                  <EmptyState title="No fee configuration entries yet" description="Add entries to override hardcoded fee defaults." />
+                  <EmptyState
+                    title={feeItems.length === 0 ? "No fee configuration entries yet" : "No matching fee entries"}
+                    description={
+                      feeItems.length === 0
+                        ? "Add entries to override hardcoded fee defaults."
+                        : "Try adjusting or clearing your search query."
+                    }
+                  />
                 </div>
               ) : (
                 <div className="space-y-3 p-4">
