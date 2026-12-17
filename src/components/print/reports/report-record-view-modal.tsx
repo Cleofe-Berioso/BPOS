@@ -354,18 +354,20 @@ export function ReportRecordViewTrigger({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open]);
 
-  const breakdownRows = payload.details.breakdownRows ?? [];
-  const breakdownColumns = payload.details.breakdownColumns ?? [];
+  const breakdownRows = payload?.details?.breakdownRows ?? [];
+  const breakdownColumns = payload?.details?.breakdownColumns ?? [];
 
   const filteredBreakdownRows = useMemo(() => {
     const query = breakdownSearch.trim().toLowerCase();
     const source = query
       ? breakdownRows.filter((row) =>
-          Object.values(row).some((val) =>
-            typeof val === "string" || typeof val === "number"
-              ? String(val).toLowerCase().includes(query)
-              : false
-          )
+          row && typeof row === "object"
+            ? Object.values(row).some((val) =>
+                typeof val === "string" || typeof val === "number"
+                  ? String(val).toLowerCase().includes(query)
+                  : false
+              )
+            : false
         )
       : breakdownRows;
     return source.slice(0, 50);
@@ -386,18 +388,18 @@ export function ReportRecordViewTrigger({
           setOpen(true);
         }}
         className={buttonClassName ?? defaultBtnClass}
-        title={`View Summary, General Information, and Details for ${payload.title}`}
+        title={`View Summary, General Information, and Details for ${payload?.title ?? "Record"}`}
       >
         <Eye className={size === "xs" ? "h-3 w-3 text-blue-700" : "h-3.5 w-3.5 text-blue-700"} />
         <span>{buttonLabel}</span>
       </button>
 
-      {open ? (
+      {open && payload ? (
         <div
           className="no-print print:hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
-          aria-label={payload.title}
+          aria-label={payload.title ?? "Record Details"}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setOpen(false);
@@ -466,7 +468,7 @@ export function ReportRecordViewTrigger({
             {/* Scrollable Body */}
             <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
               {/* SECTION 1: SUMMARY */}
-              {(activeTab === "all" || activeTab === "summary") && (
+              {(activeTab === "all" || activeTab === "summary") && payload.summary && (
                 <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
                   <div className="border-b border-slate-100 pb-2.5">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-blue-950">
@@ -482,9 +484,11 @@ export function ReportRecordViewTrigger({
                       {payload.summary.headline ? (
                         <p className="text-sm font-bold text-slate-900">{payload.summary.headline}</p>
                       ) : null}
-                      <p className="mt-1 text-xs leading-relaxed text-slate-700">
-                        {payload.summary.narrative}
-                      </p>
+                      {payload.summary.narrative ? (
+                        <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                          {payload.summary.narrative}
+                        </p>
+                      ) : null}
                     </div>
 
                     {payload.summary.kpis && payload.summary.kpis.length > 0 ? (
@@ -500,7 +504,7 @@ export function ReportRecordViewTrigger({
                             <p className="mt-1 text-sm font-bold text-slate-900 tabular-nums">
                               {typeof kpi.value === "number"
                                 ? kpi.value.toLocaleString("en-PH")
-                                : kpi.value}
+                                : (kpi.value ?? "-")}
                             </p>
                             {kpi.hint ? (
                               <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
@@ -528,7 +532,7 @@ export function ReportRecordViewTrigger({
                   </div>
 
                   <dl className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {payload.generalInfo.map((field, idx) => (
+                    {(payload.generalInfo ?? []).map((field, idx) => (
                       <div
                         key={`${field.label}-${idx}`}
                         className={`rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 ${
@@ -563,9 +567,9 @@ export function ReportRecordViewTrigger({
                     </p>
                   </div>
 
-                  {payload.details.fields.length > 0 ? (
+                  {(payload.details?.fields ?? []).length > 0 ? (
                     <dl className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {payload.details.fields.map((field, idx) => (
+                      {(payload.details?.fields ?? []).map((field, idx) => (
                         <div
                           key={`${field.label}-${idx}`}
                           className={`rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 ${
@@ -633,7 +637,7 @@ export function ReportRecordViewTrigger({
                                 <tr key={bIdx} className="hover:bg-slate-50">
                                   {breakdownColumns.map((col) => (
                                     <td key={col.key} className="px-2.5 py-1.5 text-slate-800">
-                                      {formatFieldValue(bRow[col.key])}
+                                      {formatFieldValue(bRow ? (bRow as Record<string, unknown>)[col.key] : "-")}
                                     </td>
                                   ))}
                                 </tr>
@@ -650,7 +654,7 @@ export function ReportRecordViewTrigger({
                     </div>
                   ) : null}
 
-                  {payload.details.notes && payload.details.notes.length > 0 ? (
+                  {payload.details?.notes && payload.details.notes.length > 0 ? (
                     <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
                         Additional Notes &amp; Context

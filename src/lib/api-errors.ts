@@ -6,6 +6,7 @@ const APPLICANT_SAFE_ERROR_MESSAGES = new Set([
   "Wrong Format",
   "Please pin the business location inside EB Magalona.",
   "This already exist",
+  "This business is under settlement. Kindly use another business name.",
   "Application is incomplete. Complete all required fields and documents before submitting.",
   "This application has already been submitted and is now locked for review.",
   "Application not found",

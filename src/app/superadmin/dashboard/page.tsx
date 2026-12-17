@@ -3,6 +3,10 @@ import { Activity, ClipboardList, MessageSquareWarning, Users } from "lucide-rea
 import { RoleBadge } from "@/components/ui/role-badge";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
+import {
+  ReportRecordViewTrigger,
+  type ReportRecordViewPayload,
+} from "@/components/print/reports/report-record-view-modal";
 import { DashboardQueueCard } from "@/components/ui/dashboard-queue-card";
 import { DashboardLineChart } from "@/components/ui/dashboard-line-chart";
 import { DashboardHorizontalBarChart } from "@/components/ui/dashboard-horizontal-bar-chart";
@@ -24,6 +28,48 @@ import { getSuperAdminDashboardMetrics } from "@/lib/superadmin-dashboard";
 function percentOf(part: number, whole: number): string {
   if (whole <= 0) return "0%";
   return `${Math.round((part / whole) * 1000) / 10}%`;
+}
+
+function buildDashboardCardPayload(input: {
+  title: string;
+  value: string | number;
+  subtitle: string;
+  section: string;
+  refreshedAt: string;
+  peers?: Array<{ label: string; value: string | number; hint?: string }>;
+  href?: string;
+}): ReportRecordViewPayload {
+  const formattedValue = typeof input.value === "number" ? input.value.toLocaleString("en-PH") : input.value;
+  return {
+    title: input.title,
+    subtitle: `IT Administrator Dashboard • ${input.section}`,
+    badge: formattedValue,
+    summary: {
+      headline: `${input.title}: ${formattedValue}`,
+      narrative: input.subtitle,
+      kpis: [
+        { label: input.title, value: formattedValue, hint: input.subtitle },
+        ...(input.peers ?? []).slice(0, 3),
+      ],
+    },
+    generalInfo: [
+      { label: "KPI Metric", value: input.title },
+      { label: "Recorded Value", value: formattedValue, mono: true },
+      { label: "Dashboard Section", value: input.section },
+      { label: "Snapshot Refreshed", value: input.refreshedAt },
+    ],
+    details: {
+      fields: [
+        { label: "Metric Interpretation", value: input.subtitle, fullWidth: true },
+        ...(input.peers ?? []).map((p) => ({
+          label: p.label,
+          value: `${typeof p.value === "number" ? p.value.toLocaleString("en-PH") : p.value}${p.hint ? ` — ${p.hint}` : ""}`,
+        })),
+      ],
+    },
+    actionHref: input.href,
+    actionLabel: input.href ? "Open related report / registry →" : undefined,
+  };
 }
 
 export default async function SuperAdminDashboard() {
@@ -91,12 +137,45 @@ export default async function SuperAdminDashboard() {
                 : "No open stage backlog detected"
             }
             tone={snapshot.openWorkloadTotal > 0 ? "amber" : "green"}
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Open Workload",
+                  value: snapshot.openWorkloadTotal,
+                  subtitle: snapshot.heaviestStage
+                    ? `Largest queue: ${snapshot.heaviestStage.label} (${snapshot.heaviestStage.count.toLocaleString("en-PH")})`
+                    : "No open stage backlog detected",
+                  section: "Operational meaning at a glance",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/applications",
+                })}
+              />
+            }
           />
           <StatCard
             title="Permit Release Rate"
             value={releaseRate}
             subtitle={`${totalReleased.toLocaleString("en-PH")} released of ${summary.totalApplications.toLocaleString("en-PH")} applications`}
             tone="green"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Permit Release Rate",
+                  value: releaseRate,
+                  subtitle: `${totalReleased.toLocaleString("en-PH")} released of ${summary.totalApplications.toLocaleString("en-PH")} applications`,
+                  section: "Operational meaning at a glance",
+                  refreshedAt: lastCheckLabel,
+                  peers: [
+                    { label: "Released Permits", value: reports.releasedPermits },
+                    { label: "Closure Certificates", value: reports.closureCertificates },
+                    { label: "Total Applications", value: summary.totalApplications },
+                  ],
+                  href: "/superadmin/reports/print/business-registry",
+                })}
+              />
+            }
           />
           <StatCard
             title="SMS Reliability"
@@ -113,12 +192,41 @@ export default async function SuperAdminDashboard() {
                   ? "green"
                   : "red"
             }
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "SMS Reliability",
+                  value: snapshot.smsReliabilityPercent == null ? "—" : `${snapshot.smsReliabilityPercent}%`,
+                  subtitle:
+                    metrics.systemHealth.recentFailedSmsCount > 0
+                      ? `${metrics.systemHealth.recentFailedSmsCount.toLocaleString("en-PH")} failures in last 7 days`
+                      : "No failures in the last 7 days",
+                  section: "Operational meaning at a glance",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/reports/print/sms",
+                })}
+              />
+            }
           />
           <StatCard
             title="Daily Activity Pace"
             value={snapshot.recentActivityAveragePerDay.toLocaleString("en-PH")}
             subtitle="Average workflow history events per day (7-day window)"
             tone="blue"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Daily Activity Pace",
+                  value: snapshot.recentActivityAveragePerDay,
+                  subtitle: "Average workflow history events per day (7-day window)",
+                  section: "Operational meaning at a glance",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/activities",
+                })}
+              />
+            }
           />
         </div>
       </SectionCard>
@@ -174,36 +282,114 @@ export default async function SuperAdminDashboard() {
             value={totalNew.toLocaleString("en-PH")}
             subtitle={`${percentOf(totalNew, totalTyped)} of typed filings — first-time registrations`}
             tone="blue"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "New Applications",
+                  value: totalNew,
+                  subtitle: `${percentOf(totalNew, totalTyped)} of typed filings — first-time registrations`,
+                  section: "Portfolio mix",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/reports/print/applications?applicationType=NEW",
+                })}
+              />
+            }
           />
           <StatCard
             title="Renewal Applications"
             value={totalRenewal.toLocaleString("en-PH")}
             subtitle={`${percentOf(totalRenewal, totalTyped)} of typed filings — continuing businesses`}
             tone="amber"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Renewal Applications",
+                  value: totalRenewal,
+                  subtitle: `${percentOf(totalRenewal, totalTyped)} of typed filings — continuing businesses`,
+                  section: "Portfolio mix",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/reports/print/applications?applicationType=RENEWAL",
+                })}
+              />
+            }
           />
           <StatCard
             title="Closure Applications"
             value={totalClosure.toLocaleString("en-PH")}
             subtitle={`${percentOf(totalClosure, totalTyped)} of typed filings — retirement / non-compliant exits`}
             tone="blue"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Closure Applications",
+                  value: totalClosure,
+                  subtitle: `${percentOf(totalClosure, totalTyped)} of typed filings — retirement / non-compliant exits`,
+                  section: "Portfolio mix",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/reports/print/closures",
+                })}
+              />
+            }
           />
           <StatCard
             title="Total Users"
             value={summary.totalUsers.toLocaleString("en-PH")}
             subtitle="Applicant and staff accounts in the system"
             tone="blue"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Total Users",
+                  value: summary.totalUsers,
+                  subtitle: "Applicant and staff accounts in the system",
+                  section: "Portfolio mix",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/users",
+                })}
+              />
+            }
           />
           <StatCard
             title="Total Applications"
             value={summary.totalApplications.toLocaleString("en-PH")}
             subtitle="All workflow records under IT audit visibility"
             tone="blue"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Total Applications",
+                  value: summary.totalApplications,
+                  subtitle: "All workflow records under IT audit visibility",
+                  section: "Portfolio mix",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/applications",
+                })}
+              />
+            }
           />
           <StatCard
             title="Released Permits / Certificates"
             value={totalReleased.toLocaleString("en-PH")}
             subtitle={`Completion signal: ${releaseRate} of all applications reached release`}
             tone="green"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Released Permits / Certificates",
+                  value: totalReleased,
+                  subtitle: `Completion signal: ${releaseRate} of all applications reached release`,
+                  section: "Portfolio mix",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/reports/print/business-registry",
+                })}
+              />
+            }
           />
         </div>
       </SectionCard>
@@ -282,18 +468,56 @@ export default async function SuperAdminDashboard() {
             value={lastCheckLabel}
             subtitle="When this snapshot was aggregated"
             tone="blue"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Last Successful Dashboard Check",
+                  value: lastCheckLabel,
+                  subtitle: "Timestamp when this dashboard metrics snapshot was aggregated",
+                  section: "System health indicators",
+                  refreshedAt: lastCheckLabel,
+                })}
+              />
+            }
           />
           <StatCard
             title="Recent Failed SMS (7 days)"
             value={metrics.systemHealth.recentFailedSmsCount.toLocaleString("en-PH")}
             subtitle="From SmsDeliveryLog with FAILED status"
             tone={metrics.systemHealth.recentFailedSmsCount > 0 ? "red" : "green"}
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Recent Failed SMS (7 days)",
+                  value: metrics.systemHealth.recentFailedSmsCount,
+                  subtitle: "From SmsDeliveryLog with FAILED status over the last 7 days",
+                  section: "System health indicators",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/reports/print/sms",
+                })}
+              />
+            }
           />
           <StatCard
             title="Recent Activity Volume (7 days)"
             value={metrics.systemHealth.recentActivityVolume.toLocaleString("en-PH")}
             subtitle={`≈ ${snapshot.recentActivityAveragePerDay.toLocaleString("en-PH")} events/day`}
             tone="blue"
+            action={
+              <ReportRecordViewTrigger
+                size="xs"
+                payload={buildDashboardCardPayload({
+                  title: "Recent Activity Volume (7 days)",
+                  value: metrics.systemHealth.recentActivityVolume,
+                  subtitle: `Approximately ${snapshot.recentActivityAveragePerDay.toLocaleString("en-PH")} events/day over the last 7 days`,
+                  section: "System health indicators",
+                  refreshedAt: lastCheckLabel,
+                  href: "/superadmin/activities",
+                })}
+              />
+            }
           />
         </div>
       </SectionCard>

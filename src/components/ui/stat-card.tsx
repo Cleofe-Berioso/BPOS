@@ -30,20 +30,22 @@ export function StatCard({
   value,
   subtitle,
   icon,
+  action,
   tone = "green",
 }: {
   title: string;
   value: string;
   subtitle?: string;
   icon?: ReactNode;
+  action?: ReactNode;
   tone?: StatTone;
 }) {
   const palette = TONE_STYLES[tone];
 
   return (
-    <div className={`ui-stat-card app-surface relative h-full p-3 transition-shadow hover:shadow-[var(--card-shadow-hover)] sm:p-3.5 ${palette.container}`}>
+    <div className={`ui-stat-card app-surface relative flex h-full flex-col justify-between p-3 transition-shadow hover:shadow-[var(--card-shadow-hover)] sm:p-3.5 ${palette.container}`}>
       <div className="flex items-start justify-between gap-2.5">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="ui-caption font-semibold uppercase tracking-wide">{title}</p>
           <p className="ui-stat-value mt-1 tabular-nums">{value}</p>
           {subtitle ? <p className="ui-caption mt-1 line-clamp-2">{subtitle}</p> : null}
@@ -54,6 +56,11 @@ export function StatCard({
           </div>
         ) : null}
       </div>
+      {action ? (
+        <div className="mt-3 flex items-center justify-end border-t border-[var(--border-color)] pt-2">
+          {action}
+        </div>
+      ) : null}
     </div>
   );
 }

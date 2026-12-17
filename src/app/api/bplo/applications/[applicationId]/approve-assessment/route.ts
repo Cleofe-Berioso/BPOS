@@ -3,6 +3,8 @@ import { safeApiErrorMessage } from "@/lib/api-errors";
 import { requireBploSession } from "@/lib/bplo-api";
 import { applyBploReviewAction } from "@/lib/bplo-applications";
 import { logApplicationAction } from "@/lib/audit-log";
+import { getBploBusinessNameReview } from "@/lib/business-name-check";
+import { prisma } from "@/lib/prisma";
 
 interface RouteContext {
   params: Promise<{ applicationId: string }>;
@@ -23,6 +25,24 @@ export async function POST(req: Request, context: RouteContext) {
 
   try {
     const { applicationId } = await context.params;
+
+    const appType = await prisma.businessApplication.findUnique({
+      where: { businessApplicationId: applicationId },
+      select: { applicationType: true },
+    });
+    if (appType?.applicationType === "NEW") {
+      const nameReview = await getBploBusinessNameReview({ applicationId });
+      if (nameReview.requiresVerification) {
+        return NextResponse.json(
+          {
+            error:
+              "Business name verification is required. Review the matched records in the Business Name Verification panel and record a decision before sending this application to Department Head review.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const application = await applyBploReviewAction(
       applicationId,
       session.user.id,

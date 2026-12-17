@@ -29,6 +29,8 @@ import {
 import type { AddressOption } from "@/lib/address-types";
 import { loadBarangays, loadCities, loadCountries, loadStates } from "@/lib/address-client";
 import { FormField } from "@/components/ui/form-field";
+import { BusinessNameCheckIndicator } from "@/components/applicant/business-name-check-indicator";
+import type { ApplicantBusinessNameCheckResult } from "@/lib/business-name-check-shared";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { BusinessLocationPicker } from "@/components/maps/business-location-picker";
 import { PH_MOBILE_HINT, PH_MOBILE_FORMAT_ERROR, handlePhMobileBeforeInput, handlePhMobileKeyDown, sanitizePhMobileInput } from "@/lib/ph-mobile";
@@ -43,6 +45,9 @@ interface BusinessInformationFieldsProps {
   onFieldBlur?: (field: keyof BusinessInfo) => void;
   onClearFieldError?: (field: keyof BusinessInfo) => void;
   onSetFieldError?: (field: keyof BusinessInfo, error: string) => void;
+  /** Existing application being edited; excluded from business name matching. */
+  applicationId?: string;
+  onBusinessNameCheck?: (result: ApplicantBusinessNameCheckResult | null) => void;
 }
 
 function fieldLocked(lockedFields: Array<keyof BusinessInfo>, key: keyof BusinessInfo) {
@@ -122,6 +127,8 @@ export function BusinessInformationFields({
   onFieldBlur,
   onClearFieldError,
   onSetFieldError,
+  applicationId,
+  onBusinessNameCheck,
 }: BusinessInformationFieldsProps) {
   const [localPhoneError, setLocalPhoneError] = useState<string | null>(null);
   const registrationLabel = getRegistrationLabel(value.businessType);
@@ -617,6 +624,13 @@ export function BusinessInformationFields({
               }
             />
             <LockedHint visible={fieldLocked(lockedFields, "businessName")} />
+            {applicationType === "NEW" && !fieldLocked(lockedFields, "businessName") ? (
+              <BusinessNameCheckIndicator
+                businessName={value.businessName}
+                applicationId={applicationId}
+                onResult={onBusinessNameCheck}
+              />
+            ) : null}
           </FormField>
 
           <FormField

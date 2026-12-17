@@ -1227,13 +1227,17 @@ export function RenewalApplicationForm() {
     if (!response.ok || !data.application) {
       if (data.duplicateField === "registrationNumber" || data.duplicateField === "tin") {
         setFieldErrors({ [data.duplicateField]: "This already exist" });
+      } else if (data.duplicateField === "businessName" || data.error === "This business is under settlement. Kindly use another business name.") {
+        setFieldErrors({ businessName: "This business is under settlement. Kindly use another business name." });
       }
       const detail =
         typeof data.rawResponse === "string" && data.rawResponse.length > 0
           ? ` (${data.rawResponse})`
           : "";
       const duplicateMessage =
-        data.duplicateField === "registrationNumber" || data.duplicateField === "tin"
+        data.duplicateField === "businessName" || data.error === "This business is under settlement. Kindly use another business name."
+          ? "This business is under settlement. Kindly use another business name."
+          : data.duplicateField === "registrationNumber" || data.duplicateField === "tin"
           ? data.message ??
             `An application with this ${
               data.duplicateField === "registrationNumber" ? "Registration Number" : "TIN"

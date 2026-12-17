@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, ClipboardCheck, LayoutDashboard, MapPin, PackageCheck, ReceiptText, UserCircle2, Wallet } from "lucide-react";
+import { BarChart3, ClipboardCheck, LayoutDashboard, MapPin, PackageCheck, ReceiptText, ShieldCheck, UserCircle2, Wallet } from "lucide-react";
 import {
   PortalSidebarBrand,
   PortalSidebarFooter,
@@ -34,6 +34,7 @@ const BPLO_SIDEBAR_ITEMS: SidebarGroup[] = [
       { label: "Assessment & Fees", href: "/bplo/assessment-fees" },
       { label: "Payment Verification", href: "/bplo/payment-verification" },
       { label: "Permit Issuance", href: "/bplo/permit-issuance" },
+      { label: "Business Name Verification", href: "/bplo/business-name-verification" },
     ],
   },
   { label: "Business Map", href: "/bplo/business-map" },
@@ -46,6 +47,7 @@ const SIDEBAR_ICONS = {
   "Assessment & Fees": ReceiptText,
   "Payment Verification": Wallet,
   "Permit Issuance": PackageCheck,
+  "Business Name Verification": ShieldCheck,
   "Business Map": MapPin,
   Reports: BarChart3,
   Profile: UserCircle2,

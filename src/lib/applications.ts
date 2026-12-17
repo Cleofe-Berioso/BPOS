@@ -1,7 +1,13 @@
-import type { ApplicationStatus as PrismaApplicationStatus } from "@prisma/client";
+﻿import type { ApplicationStatus as PrismaApplicationStatus } from "@prisma/client";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { APPLICANT_ACCOUNT_NOT_FOUND_MESSAGE } from "@/lib/applicant-api";
+import {
+  assessBusinessName,
+  BusinessNameVerificationRequiredError,
+  logBusinessNameDetection,
+  type BusinessNameAssessment,
+} from "@/lib/business-name-check";
 import { mapDbStatusToUi, isEditableStatus } from "@/lib/application-mappers";
 import {
   getMissingRequiredDocuments,
@@ -342,6 +348,9 @@ export class ApplicantEligibilityError extends Error {
 
 export const DUPLICATE_BUSINESS_IDENTITY_MESSAGE = "This already exist";
 
+export const FLAGGED_BUSINESS_NAME_MESSAGE =
+  "This business is under settlement. Kindly use another business name.";
+
 export class DuplicateBusinessIdentityError extends Error {
   field: "registrationNumber" | "tin";
 
@@ -349,6 +358,127 @@ export class DuplicateBusinessIdentityError extends Error {
     super(DUPLICATE_BUSINESS_IDENTITY_MESSAGE);
     this.name = "DuplicateBusinessIdentityError";
     this.field = field;
+  }
+}
+
+export class FlaggedBusinessNameError extends Error {
+  field: "businessName" = "businessName";
+
+  constructor() {
+    super(FLAGGED_BUSINESS_NAME_MESSAGE);
+    this.name = "FlaggedBusinessNameError";
+  }
+}
+
+export function normalizeBusinessNameForComparison(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export async function isBusinessNameInFlaggedCases(businessName: string): Promise<boolean> {
+  const targetName = normalizeBusinessNameForComparison(businessName);
+  if (!targetName) {
+    return false;
+  }
+
+  const flaggedInspections = await prisma.inspection.findMany({
+    where: {
+      isSettled: false,
+      revocationSettledAt: null,
+      NOT: {
+        OR: [
+          { complianceCaseStatus: "SETTLED" },
+          { revocationDecision: "DENIED" },
+          { status: { in: ["COMPLIANT", "VERIFIED_COMPLIANT", "REVOCATION_DENIED"] } },
+        ],
+      },
+      OR: [
+        {
+          status: {
+            in: ["NON_COMPLIANT", "VERIFIED_NON_COMPLIANT", "REVOCATION_REVIEW", "REVOKED"],
+          },
+        },
+        {
+          complianceStatus: "NON_COMPLIANT",
+        },
+        {
+          complianceCaseStatus: {
+            in: [
+              "FLAGGED_UNSETTLED",
+              "EXPIRED_UNSETTLED",
+              "FORCED_CLOSURE_PENDING",
+              "CLOSED_NON_COMPLIANT",
+            ],
+          },
+        },
+        {
+          application: {
+            status: { in: ["REVOCATION_REVIEW", "REVOKED"] },
+          },
+        },
+      ],
+    },
+    select: {
+      businessRecord: {
+        select: {
+          businessName: true,
+        },
+      },
+      application: {
+        select: {
+          formData: true,
+        },
+      },
+    },
+  });
+
+  for (const row of flaggedInspections) {
+    const recordName = normalizeBusinessNameForComparison(row.businessRecord?.businessName);
+    if (recordName && recordName === targetName) {
+      return true;
+    }
+    const formData = (row.application?.formData ?? null) as Record<string, unknown> | null;
+    const appFormName = normalizeBusinessNameForComparison(formData?.businessName);
+    if (appFormName && appFormName === targetName) {
+      return true;
+    }
+  }
+
+  const revocationReviewApps = await prisma.businessApplication.findMany({
+    where: {
+      status: "REVOCATION_REVIEW",
+    },
+    select: {
+      formData: true,
+      businessRecord: {
+        select: {
+          businessName: true,
+        },
+      },
+    },
+  });
+
+  for (const app of revocationReviewApps) {
+    const recordName = normalizeBusinessNameForComparison(app.businessRecord?.businessName);
+    if (recordName && recordName === targetName) {
+      return true;
+    }
+    const formData = (app.formData ?? null) as Record<string, unknown> | null;
+    const appFormName = normalizeBusinessNameForComparison(formData?.businessName);
+    if (appFormName && appFormName === targetName) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export async function assertBusinessNameNotInFlaggedCases(params: {
+  businessName: string;
+}): Promise<void> {
+  const isFlagged = await isBusinessNameInFlaggedCases(params.businessName);
+  if (isFlagged) {
+    throw new FlaggedBusinessNameError();
   }
 }
 
@@ -1658,6 +1788,51 @@ export async function saveApplicantApplication(
     }
   }
 
+  let businessNameAssessment: BusinessNameAssessment | null = null;
+  if (input.applicationType === "RENEWAL") {
+    await assertBusinessNameNotInFlaggedCases({
+      businessName: normalizedFormData.businessName,
+    });
+  } else if (input.applicationType === "NEW") {
+    businessNameAssessment = await assessBusinessName({
+      businessName: normalizedFormData.businessName,
+      applicantId,
+      excludeApplicationId: existing?.businessApplicationId ?? null,
+    });
+    const isRed = businessNameAssessment.level === "RED";
+    // Drafts keep the previous rule (blocked only on an exact match with an
+    // unresolved record) so applicants can save work while contacting BPLO.
+    const blocksDraft =
+      isRed &&
+      businessNameAssessment.bploDecision?.decision !== "CLEARED" &&
+      businessNameAssessment.matches.some((m) => m.matchKind === "EXACT" && m.hasUnresolvedIssues);
+    if ((input.mode === "SUBMIT" && isRed) || (input.mode === "DRAFT" && blocksDraft)) {
+      if (input.mode === "SUBMIT") {
+        await logBusinessNameDetection({
+          assessment: businessNameAssessment,
+          actorId: applicantId,
+          action: "BUSINESS_NAME_MATCH_BLOCKED",
+          applicationId: existing?.businessApplicationId ?? null,
+          applicationNumber: existing?.applicationNumber ?? null,
+        });
+      }
+      throw new BusinessNameVerificationRequiredError(businessNameAssessment);
+    }
+  }
+
+  const recordSubmittedNameDetection = async (applicationId: string, applicationNumber: string) => {
+    if (input.mode !== "SUBMIT" || !businessNameAssessment || businessNameAssessment.level === "GREEN") {
+      return;
+    }
+    await logBusinessNameDetection({
+      assessment: businessNameAssessment,
+      actorId: applicantId,
+      action: "BUSINESS_NAME_MATCH_DETECTED",
+      applicationId,
+      applicationNumber,
+    });
+  };
+
   await assertUniqueBusinessIdentity({
     registrationNumber: normalizedFormData.registrationNumber,
     tin: normalizedFormData.tin,
@@ -1879,6 +2054,8 @@ export async function saveApplicantApplication(
         });
       }
 
+      await recordSubmittedNameDetection(updated.businessApplicationId, updated.applicationNumber);
+
       return mapSavedApplicationToRow({
         id: updated.businessApplicationId,
         applicationNumber: updated.applicationNumber,
@@ -1981,6 +2158,8 @@ export async function saveApplicantApplication(
         submittedAt: created.submittedAt ? created.submittedAt.toISOString() : null,
       });
     }
+
+    await recordSubmittedNameDetection(created.businessApplicationId, created.applicationNumber);
 
     return mapSavedApplicationToRow({
       id: created.businessApplicationId,

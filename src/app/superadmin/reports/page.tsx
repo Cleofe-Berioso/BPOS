@@ -242,51 +242,41 @@ export default async function SuperAdminReportsPage() {
       </SectionCard>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <div className="space-y-1.5">
-          <StatCard
-            title="Total New"
-            value={totalNew.toLocaleString("en-PH")}
-            subtitle={`${percentOf(totalNew, totalTyped)} — first-time registrations`}
-            tone="blue"
-          />
-            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.new} /></div>
-        </div>
-        <div className="space-y-1.5">
-          <StatCard
-            title="Total Renewal"
-            value={totalRenewal.toLocaleString("en-PH")}
-            subtitle={`${percentOf(totalRenewal, totalTyped)} — continuing businesses`}
-            tone="amber"
-          />
-            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.renewal} /></div>
-        </div>
-        <div className="space-y-1.5">
-          <StatCard
-            title="Total Closure"
-            value={totalClosure.toLocaleString("en-PH")}
-            subtitle={`${percentOf(totalClosure, totalTyped)} — exit / retirement filings`}
-            tone="slate"
-          />
-            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.closure} /></div>
-        </div>
-        <div className="space-y-1.5">
-          <StatCard
-            title="Released Permits"
-            value={reports.releasedPermits.toLocaleString("en-PH")}
-            subtitle="Business permits marked RELEASED"
-            tone="green"
-          />
-            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.released} /></div>
-        </div>
-        <div className="space-y-1.5">
-          <StatCard
-            title="BPLO Activity Count"
-            value={reports.bploActivityCount.toLocaleString("en-PH")}
-            subtitle="History actions performed by BPLO actors"
-            tone="slate"
-          />
-            <div className="flex justify-end"><ReportRecordViewTrigger size="xs" payload={kpiViews.bplo} /></div>
-        </div>
+        <StatCard
+          title="Total New"
+          value={totalNew.toLocaleString("en-PH")}
+          subtitle={`${percentOf(totalNew, totalTyped)} — first-time registrations`}
+          tone="blue"
+          action={<ReportRecordViewTrigger size="xs" payload={kpiViews.new} />}
+        />
+        <StatCard
+          title="Total Renewal"
+          value={totalRenewal.toLocaleString("en-PH")}
+          subtitle={`${percentOf(totalRenewal, totalTyped)} — continuing businesses`}
+          tone="amber"
+          action={<ReportRecordViewTrigger size="xs" payload={kpiViews.renewal} />}
+        />
+        <StatCard
+          title="Total Closure"
+          value={totalClosure.toLocaleString("en-PH")}
+          subtitle={`${percentOf(totalClosure, totalTyped)} — exit / retirement filings`}
+          tone="slate"
+          action={<ReportRecordViewTrigger size="xs" payload={kpiViews.closure} />}
+        />
+        <StatCard
+          title="Released Permits"
+          value={reports.releasedPermits.toLocaleString("en-PH")}
+          subtitle="Business permits marked RELEASED"
+          tone="green"
+          action={<ReportRecordViewTrigger size="xs" payload={kpiViews.released} />}
+        />
+        <StatCard
+          title="BPLO Activity Count"
+          value={reports.bploActivityCount.toLocaleString("en-PH")}
+          subtitle="History actions performed by BPLO actors"
+          tone="slate"
+          action={<ReportRecordViewTrigger size="xs" payload={kpiViews.bplo} />}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -498,10 +488,42 @@ function PrintableReportCard({
   tone: CardTone;
 }) {
   const styles = cardToneStyles[tone];
+  const viewPayload: ReportRecordViewPayload = {
+    title,
+    subtitle: "System Reports Hub • Printable System Report",
+    badge: "Official Report",
+    summary: {
+      headline: title,
+      narrative: `${purpose} ${description}`,
+      kpis: [
+        { label: "Report Title", value: title, hint: "Official municipal printable report" },
+        { label: "Export Format", value: csvHref ? "Printable A4 & CSV" : "Printable A4", hint: "Available output formats" },
+      ],
+    },
+    generalInfo: [
+      { label: "Report Name", value: title },
+      { label: "Primary Purpose", value: purpose, fullWidth: true },
+      { label: "Recommended Usage", value: whenToUse, fullWidth: true },
+      { label: "Report Route", value: href, mono: true },
+    ],
+    details: {
+      fields: [
+        { label: "Description", value: description, fullWidth: true },
+        { label: "When to Use", value: whenToUse, fullWidth: true },
+        { label: "Printable View URL", value: href, mono: true },
+        ...(csvHref ? [{ label: "CSV Export Endpoint", value: csvHref, mono: true }] : []),
+      ],
+    },
+    actionHref: href,
+    actionLabel: "Open printable report →",
+  };
   return (
     <div className={`flex flex-col gap-3 rounded-[var(--radius-card)] border bg-[var(--surface)] p-4 ${styles.border}`}>
-      <div className={`inline-flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold ${styles.icon}`}>
-        📄
+      <div className="flex items-start justify-between gap-2">
+        <div className={`inline-flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold ${styles.icon}`}>
+          📄
+        </div>
+        <ReportRecordViewTrigger size="xs" payload={viewPayload} />
       </div>
       <div className="flex-1 space-y-2">
         <p className={`text-sm font-semibold ${styles.title}`}>{title}</p>

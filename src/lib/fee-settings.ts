@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { toMoneyNumber } from "@/lib/money";
+import { createAuditLog } from "@/lib/audit-log";
 import {
   BANK_CLASSIFICATIONS,
   DEFAULT_CLASSIFICATIONS,
@@ -404,12 +405,258 @@ export async function listFeeConfigurationItems(): Promise<FeeConfigurationItemD
     }));
 }
 
+export type FeePriceMovement =
+  | "HIGHER_BEFORE"
+  | "LOWER_BEFORE"
+  | "INITIAL"
+  | "DELETED"
+  | "SAME";
+
+export type FeePriceHistoryItem = {
+  id: string;
+  category: string;
+  categoryLabel: string;
+  classification: string;
+  previousAmount: number | null;
+  newAmount: number;
+  priceMovement: FeePriceMovement;
+  priceWasHighBefore: boolean;
+  priceWasLowBefore: boolean;
+  difference: number;
+  percentChange: number | null;
+  actorId?: string | null;
+  actorName: string;
+  actorRole: string;
+  description: string;
+  createdAt: string;
+};
+
+export async function recordFeePriceHistoryEntry(input: {
+  category: string;
+  categoryLabel?: string;
+  classification: string;
+  previousAmount: number | null;
+  newAmount: number;
+  actorId?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+  feeConfigurationItemId?: string;
+  isDeletion?: boolean;
+}): Promise<void> {
+  try {
+    const categories = await getAllFeeCategoryOptions();
+    const label =
+      input.categoryLabel ??
+      categories.find((c) => c.key === input.category)?.label ??
+      input.category;
+
+    const prev = input.previousAmount !== null ? clampNonNegative(input.previousAmount) : null;
+    const next = clampNonNegative(input.newAmount);
+
+    let priceMovement: FeePriceMovement;
+    let priceWasHighBefore = false;
+    let priceWasLowBefore = false;
+    let difference = 0;
+    let percentChange: number | null = null;
+    let description = "";
+
+    if (input.isDeletion) {
+      priceMovement = "DELETED";
+      priceWasHighBefore = prev !== null && prev > 0;
+      priceWasLowBefore = false;
+      difference = prev !== null ? -prev : 0;
+      description = `Fee entry deleted for ${label} • ${input.classification}${
+        prev !== null ? ` (Previous fee was PHP ${prev.toLocaleString("en-PH", { minimumFractionDigits: 2 })})` : ""
+      }`;
+    } else if (prev === null) {
+      priceMovement = "INITIAL";
+      priceWasHighBefore = false;
+      priceWasLowBefore = false;
+      difference = next;
+      description = `Initial fee configured for ${label} • ${input.classification}: PHP ${next.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`;
+    } else if (prev > next) {
+      priceMovement = "HIGHER_BEFORE";
+      priceWasHighBefore = true;
+      priceWasLowBefore = false;
+      difference = next - prev;
+      percentChange = prev > 0 ? ((next - prev) / prev) * 100 : null;
+      description = `Fee modified for ${label} • ${input.classification}: PHP ${prev.toLocaleString("en-PH", { minimumFractionDigits: 2 })} → PHP ${next.toLocaleString("en-PH", { minimumFractionDigits: 2 })} (Price was higher before by PHP ${Math.abs(difference).toLocaleString("en-PH", { minimumFractionDigits: 2 })})`;
+    } else if (prev < next) {
+      priceMovement = "LOWER_BEFORE";
+      priceWasHighBefore = false;
+      priceWasLowBefore = true;
+      difference = next - prev;
+      percentChange = prev > 0 ? ((next - prev) / prev) * 100 : null;
+      description = `Fee modified for ${label} • ${input.classification}: PHP ${prev.toLocaleString("en-PH", { minimumFractionDigits: 2 })} → PHP ${next.toLocaleString("en-PH", { minimumFractionDigits: 2 })} (Price was lower before by PHP ${difference.toLocaleString("en-PH", { minimumFractionDigits: 2 })})`;
+    } else {
+      // Amount did not change (same price)
+      return;
+    }
+
+    await createAuditLog({
+      actorId: input.actorId ?? null,
+      actorName: input.actorName ?? "Super Admin",
+      actorRole: input.actorRole ?? "SUPER_ADMIN",
+      action: input.isDeletion ? "DELETED" : priceMovement === "INITIAL" ? "CREATED" : "UPDATED",
+      module: "SETTINGS",
+      entityType: "FEE_CONFIGURATION",
+      entityId: input.feeConfigurationItemId ?? input.category,
+      beforeStatus: prev !== null ? String(prev) : null,
+      afterStatus: String(next),
+      description,
+      metadata: {
+        category: input.category,
+        categoryLabel: label,
+        classification: input.classification,
+        previousAmount: prev,
+        newAmount: next,
+        priceMovement,
+        priceWasHighBefore,
+        priceWasLowBefore,
+        difference,
+        percentChange: percentChange !== null ? Number(percentChange.toFixed(2)) : null,
+        source: "FEE_SETTINGS_MANAGER",
+        trackedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error) {
+    console.error("[FeeSettings] Failed to record fee price history:", error);
+  }
+}
+
+export async function listFeePriceHistory(options?: {
+  category?: string;
+  classification?: string;
+  priceMovement?: string;
+  limit?: number;
+}): Promise<FeePriceHistoryItem[]> {
+  const categories = await getAllFeeCategoryOptions();
+  const categoryLabelMap = new Map(categories.map((c) => [c.key, c.label]));
+
+  const where: any = {
+    module: "SETTINGS",
+    entityType: "FEE_CONFIGURATION",
+  };
+
+  const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
+
+  const logs = await prisma.auditLog.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: limit * 3,
+  });
+
+  const items: FeePriceHistoryItem[] = [];
+
+  for (const log of logs) {
+    const meta = (log.metadata as Record<string, unknown>) ?? {};
+    const catKey =
+      (meta.category as string) ??
+      (log.entityId && !log.entityId.startsWith("c") ? log.entityId : "GENERAL");
+    const classification = (meta.classification as string) ?? "-";
+
+    // filter by category if requested
+    if (options?.category && options.category !== "ALL" && catKey !== options.category) {
+      continue;
+    }
+    // filter by classification if requested
+    if (options?.classification && classification !== options.classification) {
+      continue;
+    }
+
+    const previousAmount =
+      typeof meta.previousAmount === "number"
+        ? meta.previousAmount
+        : log.beforeStatus && !isNaN(Number(log.beforeStatus))
+        ? Number(log.beforeStatus)
+        : null;
+
+    const newAmount =
+      typeof meta.newAmount === "number"
+        ? meta.newAmount
+        : typeof meta.amount === "number"
+        ? meta.amount
+        : log.afterStatus && !isNaN(Number(log.afterStatus))
+        ? Number(log.afterStatus)
+        : 0;
+
+    let priceMovement: FeePriceMovement = (meta.priceMovement as FeePriceMovement) ?? "INITIAL";
+    let priceWasHighBefore = Boolean(meta.priceWasHighBefore);
+    let priceWasLowBefore = Boolean(meta.priceWasLowBefore);
+
+    if (!meta.priceMovement) {
+      if (log.action === "DELETED") {
+        priceMovement = "DELETED";
+        priceWasHighBefore = true;
+      } else if (previousAmount === null) {
+        priceMovement = "INITIAL";
+      } else if (previousAmount > newAmount) {
+        priceMovement = "HIGHER_BEFORE";
+        priceWasHighBefore = true;
+      } else if (previousAmount < newAmount) {
+        priceMovement = "LOWER_BEFORE";
+        priceWasLowBefore = true;
+      } else {
+        priceMovement = "SAME";
+      }
+    }
+
+    // filter by priceMovement if requested
+    if (options?.priceMovement && options.priceMovement !== "ALL") {
+      if (options.priceMovement === "HIGHER_BEFORE" && !priceWasHighBefore) continue;
+      if (options.priceMovement === "LOWER_BEFORE" && !priceWasLowBefore) continue;
+      if (options.priceMovement === "INITIAL" && priceMovement !== "INITIAL") continue;
+    }
+
+    const difference =
+      typeof meta.difference === "number"
+        ? meta.difference
+        : previousAmount !== null
+        ? newAmount - previousAmount
+        : 0;
+
+    const percentChange =
+      typeof meta.percentChange === "number"
+        ? meta.percentChange
+        : previousAmount && previousAmount > 0
+        ? ((newAmount - previousAmount) / previousAmount) * 100
+        : null;
+
+    const categoryLabel = (meta.categoryLabel as string) ?? categoryLabelMap.get(catKey) ?? catKey;
+
+    items.push({
+      id: log.auditLogId,
+      category: catKey,
+      categoryLabel,
+      classification,
+      previousAmount,
+      newAmount,
+      priceMovement,
+      priceWasHighBefore,
+      priceWasLowBefore,
+      difference,
+      percentChange: percentChange !== null ? Number(percentChange.toFixed(2)) : null,
+      actorId: log.actorId,
+      actorName: log.actorName ?? "Super Admin",
+      actorRole: log.actorRole ?? "SUPER_ADMIN",
+      description: log.description ?? `${categoryLabel} - ${classification}`,
+      createdAt: log.createdAt.toISOString(),
+    });
+
+    if (items.length >= limit) break;
+  }
+
+  return items;
+}
+
 export async function upsertFeeConfigurationItem(input: {
   category: string;
   classification: string;
   amount: number;
   isActive: boolean;
   updatedById: string;
+  actorName?: string | null;
+  actorRole?: string | null;
 }): Promise<FeeConfigurationItemDto> {
   if (!(await isConfigurableFeeCategoryKey(input.category))) {
     throw new Error("Invalid fee category.");
@@ -425,7 +672,17 @@ export async function upsertFeeConfigurationItem(input: {
     throw new Error("Invalid size classification for the selected business category.");
   }
 
+  const existing = await prisma.feeConfigurationItem.findUnique({
+    where: {
+      category_classification: {
+        category: input.category,
+        classification,
+      },
+    },
+  });
+  const previousAmount = existing ? toMoneyNumber(existing.amount) : null;
   const amount = clampNonNegative(input.amount);
+
   const row = await prisma.feeConfigurationItem.upsert({
     where: {
       category_classification: {
@@ -447,6 +704,17 @@ export async function upsertFeeConfigurationItem(input: {
     },
   });
 
+  await recordFeePriceHistoryEntry({
+    category: input.category,
+    classification,
+    previousAmount,
+    newAmount: amount,
+    actorId: input.updatedById,
+    actorName: input.actorName,
+    actorRole: input.actorRole,
+    feeConfigurationItemId: row.feeConfigurationItemId,
+  });
+
   return {
     id: row.feeConfigurationItemId,
     category: row.category as FeeCategoryKey,
@@ -462,6 +730,8 @@ export async function upsertFeeConfigurationItemsBatch(input: {
   items: Array<{ classification: string; amount: number }>;
   isActive?: boolean;
   updatedById: string;
+  actorName?: string | null;
+  actorRole?: string | null;
 }): Promise<FeeConfigurationItemDto[]> {
   if (!(await isConfigurableFeeCategoryKey(input.category))) {
     throw new Error("Invalid fee category.");
@@ -490,6 +760,16 @@ export async function upsertFeeConfigurationItemsBatch(input: {
       throw new Error(`Fee amount for "${classification}" must be a non-negative number.`);
     }
   }
+
+  const existingRows = await prisma.feeConfigurationItem.findMany({
+    where: {
+      category: input.category,
+      classification: { in: input.items.map((i) => i.classification.trim()) },
+    },
+  });
+  const existingMap = new Map<string, number>(
+    existingRows.map((r) => [r.classification, toMoneyNumber(r.amount)])
+  );
 
   const isActive = input.isActive ?? true;
 
@@ -533,6 +813,23 @@ export async function upsertFeeConfigurationItemsBatch(input: {
     return upserted;
   });
 
+  // Record fee price history for every updated item
+  for (const item of results) {
+    const prev = existingMap.has(item.classification)
+      ? existingMap.get(item.classification)!
+      : null;
+    await recordFeePriceHistoryEntry({
+      category: input.category,
+      classification: item.classification,
+      previousAmount: prev,
+      newAmount: item.amount,
+      actorId: input.updatedById,
+      actorName: input.actorName,
+      actorRole: input.actorRole,
+      feeConfigurationItemId: item.id,
+    });
+  }
+
   return results;
 }
 
@@ -541,7 +838,17 @@ export async function updateFeeConfigurationItemById(input: {
   amount?: number;
   isActive?: boolean;
   updatedById: string;
+  actorName?: string | null;
+  actorRole?: string | null;
 }): Promise<FeeConfigurationItemDto> {
+  const existing = await prisma.feeConfigurationItem.findUnique({
+    where: { feeConfigurationItemId: input.id },
+  });
+  if (!existing) {
+    throw new Error("Fee configuration item not found.");
+  }
+  const previousAmount = toMoneyNumber(existing.amount);
+
   const row = await prisma.feeConfigurationItem.update({
     where: { feeConfigurationItemId: input.id },
     data: {
@@ -551,17 +858,34 @@ export async function updateFeeConfigurationItemById(input: {
     },
   });
 
+  const newAmount = toMoneyNumber(row.amount);
+  if (typeof input.amount === "number" && previousAmount !== newAmount) {
+    await recordFeePriceHistoryEntry({
+      category: existing.category,
+      classification: existing.classification,
+      previousAmount,
+      newAmount,
+      actorId: input.updatedById,
+      actorName: input.actorName,
+      actorRole: input.actorRole,
+      feeConfigurationItemId: row.feeConfigurationItemId,
+    });
+  }
+
   return {
     id: row.feeConfigurationItemId,
     category: row.category as FeeCategoryKey,
     classification: row.classification,
-    amount: toMoneyNumber(row.amount),
+    amount: newAmount,
     isActive: row.isActive,
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-export async function deleteFeeConfigurationItem(id: string): Promise<FeeConfigurationItemDto> {
+export async function deleteFeeConfigurationItem(
+  id: string,
+  actor?: { id?: string | null; name?: string | null; role?: string | null }
+): Promise<FeeConfigurationItemDto> {
   const existing = await prisma.feeConfigurationItem.findUnique({
     where: { feeConfigurationItemId: id },
   });
@@ -572,6 +896,19 @@ export async function deleteFeeConfigurationItem(id: string): Promise<FeeConfigu
   const row = await prisma.feeConfigurationItem.delete({
     where: { feeConfigurationItemId: id },
   });
+
+  await recordFeePriceHistoryEntry({
+    category: existing.category,
+    classification: existing.classification,
+    previousAmount: toMoneyNumber(existing.amount),
+    newAmount: 0,
+    actorId: actor?.id ?? null,
+    actorName: actor?.name ?? null,
+    actorRole: actor?.role ?? null,
+    feeConfigurationItemId: id,
+    isDeletion: true,
+  });
+
   return {
     id: row.feeConfigurationItemId,
     category: row.category as FeeCategoryKey,

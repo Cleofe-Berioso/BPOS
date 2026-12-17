@@ -6,6 +6,7 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { RoleBadge } from "@/components/ui/role-badge";
 import { StatCard } from "@/components/ui/stat-card";
+import { ReportRecordViewTrigger } from "@/components/print/reports/report-record-view-modal";
 import { ResponsiveDataTable } from "@/components/ui/responsive-data-table";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -377,16 +378,222 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
       {flash ? <InfoBanner title={flash.message} variant={flashVariant} /> : null}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard title="Total Users" value={summary.totalUsers.toLocaleString("en-PH")} subtitle="All registered accounts" tone="slate" />
-        <StatCard title="Applicants" value={summary.applicants.toLocaleString("en-PH")} subtitle="Public applicant accounts" tone="green" />
-        <StatCard title="BPLO Accounts" value={summary.bploAccounts.toLocaleString("en-PH")} subtitle="Controlled operations users" tone="blue" />
-        <StatCard title="JIT Accounts" value={(summary.jitInspectors ?? 0).toLocaleString("en-PH")} subtitle="Controlled field inspectors" tone="amber" />
-        <StatCard title="IT Administrators" value={summary.superAdmins.toLocaleString("en-PH")} subtitle="Controlled oversight users" tone="slate" />
+        <StatCard
+          title="Total Users"
+          value={summary.totalUsers.toLocaleString("en-PH")}
+          subtitle="All registered accounts"
+          tone="slate"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Total Users",
+                subtitle: "User Management • Account Inventory",
+                badge: summary.totalUsers.toLocaleString("en-PH"),
+                summary: {
+                  headline: `Total Users: ${summary.totalUsers.toLocaleString("en-PH")}`,
+                  narrative: `${summary.activeUsers.toLocaleString("en-PH")} active and ${summary.disabledUsers.toLocaleString("en-PH")} disabled accounts across all municipal and public roles.`,
+                  kpis: [
+                    { label: "Total Users", value: summary.totalUsers },
+                    { label: "Active Users", value: summary.activeUsers },
+                    { label: "Disabled Users", value: summary.disabledUsers },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Metric", value: "Total Users" },
+                  { label: "Total Count", value: summary.totalUsers.toLocaleString("en-PH") },
+                  { label: "Module", value: "User Management" },
+                ],
+                details: {
+                  fields: [
+                    { label: "Applicants", value: summary.applicants.toLocaleString("en-PH") },
+                    { label: "BPLO Accounts", value: summary.bploAccounts.toLocaleString("en-PH") },
+                    { label: "JIT Accounts", value: (summary.jitInspectors ?? 0).toLocaleString("en-PH") },
+                    { label: "IT Administrators", value: summary.superAdmins.toLocaleString("en-PH") },
+                    { label: "Active Users", value: summary.activeUsers.toLocaleString("en-PH") },
+                    { label: "Disabled Users", value: summary.disabledUsers.toLocaleString("en-PH") },
+                  ],
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="Applicants"
+          value={summary.applicants.toLocaleString("en-PH")}
+          subtitle="Public applicant accounts"
+          tone="green"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Applicant Accounts",
+                subtitle: "User Management • Role Breakdown",
+                badge: summary.applicants.toLocaleString("en-PH"),
+                summary: {
+                  headline: `Applicants: ${summary.applicants.toLocaleString("en-PH")}`,
+                  narrative: "Registered business owners and authorized representatives with access to the Applicant Portal.",
+                  kpis: [
+                    { label: "Applicants", value: summary.applicants },
+                    { label: "Total Users", value: summary.totalUsers },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Role", value: "APPLICANT" },
+                  { label: "Account Count", value: summary.applicants.toLocaleString("en-PH") },
+                  { label: "Provisioning", value: "Self-registration with email OTP verification" },
+                ],
+                details: {
+                  fields: [
+                    { label: "Applicants", value: summary.applicants.toLocaleString("en-PH") },
+                    { label: "Total Users", value: summary.totalUsers.toLocaleString("en-PH") },
+                  ],
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="BPLO Accounts"
+          value={summary.bploAccounts.toLocaleString("en-PH")}
+          subtitle="Controlled operations users"
+          tone="blue"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "BPLO Official Accounts",
+                subtitle: "User Management • Role Breakdown",
+                badge: summary.bploAccounts.toLocaleString("en-PH"),
+                summary: {
+                  headline: `BPLO Accounts: ${summary.bploAccounts.toLocaleString("en-PH")}`,
+                  narrative: "Controlled Business Permit and Licensing Office staff accounts responsible for review, fee assessment, payment verification, and permit release.",
+                  kpis: [
+                    { label: "BPLO Accounts", value: summary.bploAccounts },
+                    { label: "Total Users", value: summary.totalUsers },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Role", value: "BPLO" },
+                  { label: "Account Count", value: summary.bploAccounts.toLocaleString("en-PH") },
+                  { label: "Provisioning", value: "Created and managed by IT Administrator" },
+                ],
+                details: {
+                  fields: [
+                    { label: "BPLO Accounts", value: summary.bploAccounts.toLocaleString("en-PH") },
+                    { label: "JIT Accounts", value: (summary.jitInspectors ?? 0).toLocaleString("en-PH") },
+                  ],
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="JIT Accounts"
+          value={(summary.jitInspectors ?? 0).toLocaleString("en-PH")}
+          subtitle="Controlled field inspectors"
+          tone="amber"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "JIT Inspector Accounts",
+                subtitle: "User Management • Role Breakdown",
+                badge: (summary.jitInspectors ?? 0).toLocaleString("en-PH"),
+                summary: {
+                  headline: `JIT Accounts: ${(summary.jitInspectors ?? 0).toLocaleString("en-PH")}`,
+                  narrative: "Controlled Joint Inspection Team field inspector accounts with document accountability and traceability stamps.",
+                  kpis: [
+                    { label: "JIT Accounts", value: summary.jitInspectors ?? 0 },
+                    { label: "Total Users", value: summary.totalUsers },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Role", value: "JIT" },
+                  { label: "Account Count", value: (summary.jitInspectors ?? 0).toLocaleString("en-PH") },
+                  { label: "Provisioning", value: "Created, disabled, and password-reset by IT Administrator" },
+                ],
+                details: {
+                  fields: [
+                    { label: "JIT Accounts", value: (summary.jitInspectors ?? 0).toLocaleString("en-PH") },
+                    { label: "BPLO Accounts", value: summary.bploAccounts.toLocaleString("en-PH") },
+                  ],
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="IT Administrators"
+          value={summary.superAdmins.toLocaleString("en-PH")}
+          subtitle="Controlled oversight users"
+          tone="slate"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "IT Administrator Accounts",
+                subtitle: "User Management • Role Breakdown",
+                badge: summary.superAdmins.toLocaleString("en-PH"),
+                summary: {
+                  headline: `IT Administrators: ${summary.superAdmins.toLocaleString("en-PH")}`,
+                  narrative: "System oversight accounts with read-only audit visibility, report generation, user management, and fee configuration authority.",
+                  kpis: [
+                    { label: "IT Administrators", value: summary.superAdmins },
+                    { label: "Total Users", value: summary.totalUsers },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Role", value: "SUPER_ADMIN" },
+                  { label: "Account Count", value: summary.superAdmins.toLocaleString("en-PH") },
+                  { label: "Security", value: "Protected by 2-step email Login OTP" },
+                ],
+                details: {
+                  fields: [
+                    { label: "IT Administrators", value: summary.superAdmins.toLocaleString("en-PH") },
+                    { label: "Total Users", value: summary.totalUsers.toLocaleString("en-PH") },
+                  ],
+                },
+              }}
+            />
+          }
+        />
         <StatCard
           title="Active / Disabled"
           value={`${summary.activeUsers.toLocaleString("en-PH")} / ${summary.disabledUsers.toLocaleString("en-PH")}`}
           subtitle="Account status overview"
           tone="slate"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Active vs. Disabled Accounts",
+                subtitle: "User Management • Access Status",
+                badge: `${summary.activeUsers} Active`,
+                summary: {
+                  headline: `${summary.activeUsers.toLocaleString("en-PH")} Active • ${summary.disabledUsers.toLocaleString("en-PH")} Disabled`,
+                  narrative: "Comparison of currently enabled user accounts versus disabled accounts blocked from signing in.",
+                  kpis: [
+                    { label: "Active Accounts", value: summary.activeUsers },
+                    { label: "Disabled Accounts", value: summary.disabledUsers },
+                    { label: "Total Accounts", value: summary.totalUsers },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Active Users", value: summary.activeUsers.toLocaleString("en-PH") },
+                  { label: "Disabled Users", value: summary.disabledUsers.toLocaleString("en-PH") },
+                  { label: "Total Users", value: summary.totalUsers.toLocaleString("en-PH") },
+                ],
+                details: {
+                  fields: [
+                    { label: "Active Accounts", value: summary.activeUsers.toLocaleString("en-PH") },
+                    { label: "Disabled Accounts", value: summary.disabledUsers.toLocaleString("en-PH") },
+                    { label: "Total Registered Accounts", value: summary.totalUsers.toLocaleString("en-PH") },
+                  ],
+                },
+              }}
+            />
+          }
         />
       </div>
 
@@ -535,7 +742,7 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
                                   setDisableReason("");
                                 }}
                               >
-                                {user.role === "JIT" ? "Disable JIT" : "Disable"}
+                                Disable
                               </button>
                             ) : (
                               <button
@@ -635,7 +842,7 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
                               setDisableReason("");
                             }}
                           >
-                            {user.role === "JIT" ? "Disable JIT" : "Disable"}
+                            Disable
                           </button>
                         ) : (
                           <button
@@ -856,7 +1063,7 @@ export function SuperAdminUsersManager({ currentUserId }: { currentUserId: strin
 
       <ConfirmModal
         open={Boolean(disableTarget)}
-        title={disableTarget?.role === "JIT" ? "Disable JIT Account" : "Disable Account"}
+        title="Disable Account"
         message={
           disableTarget ? (
             <>

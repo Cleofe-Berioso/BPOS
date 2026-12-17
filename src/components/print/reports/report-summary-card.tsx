@@ -170,7 +170,7 @@ function buildKpiViewPayload(input: {
 export function ReportSummaryCard({
   title,
   description,
-  items,
+  items = [],
   reportTitle,
   reportPeriod,
   reportScope,

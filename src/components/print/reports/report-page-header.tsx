@@ -108,7 +108,7 @@ export function ReportPageHeader({
         }
       />
 
-      <style jsx global>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @page {
           size: A4 ${orientation};
           margin: ${orientation === "landscape" ? "8mm 8mm" : "14mm 12mm"};
@@ -146,7 +146,6 @@ export function ReportPageHeader({
             page-break-before: always;
           }
 
-          /* Detailed records table print layout */
           .report-table-wrapper {
             overflow: visible !important;
             width: 100% !important;
@@ -179,7 +178,6 @@ export function ReportPageHeader({
             overflow-wrap: break-word !important;
           }
 
-          /* In print, allow table cells to wrap to fit page width while preserving on-screen whitespace-nowrap */
           .report-table-wrapper td.whitespace-nowrap:not(.font-mono),
           table.report-table td.whitespace-nowrap:not(.font-mono) {
             white-space: normal !important;
@@ -191,7 +189,7 @@ export function ReportPageHeader({
             white-space: nowrap !important;
           }
         }
-      `}</style>
+      ` }} />
     </>
   );
 }

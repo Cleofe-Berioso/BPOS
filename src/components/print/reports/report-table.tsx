@@ -48,7 +48,7 @@ interface ReportTableProps {
  */
 export function ReportTable({
   columns,
-  rows,
+  rows = [],
   caption,
   emptyMessage = "No records found.",
   reportTitle,

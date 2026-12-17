@@ -1035,7 +1035,7 @@ export function NewApplicationForm() {
       } else {
         nextErrors[field] = `${FIELD_LABELS[field] ?? field} is required.`;
       }
-    } else if (nextErrors[field] !== "This already exist") {
+    } else if (nextErrors[field] !== "This already exist" && nextErrors[field] !== "This business is under settlement. Kindly use another business name.") {
       delete nextErrors[field];
     }
 
@@ -1499,6 +1499,9 @@ export function NewApplicationForm() {
 
       if (data.duplicateField === "registrationNumber" || data.duplicateField === "tin") {
         mappedBackendFieldErrors[data.duplicateField] = "This already exist";
+      } else if (data.duplicateField === "businessName" || data.error === "This business is under settlement. Kindly use another business name.") {
+        mappedBackendFieldErrors.businessName =
+          data.fieldErrors?.businessName ?? "This business is under settlement. Kindly use another business name.";
       }
 
       const backendValidationMessage =
@@ -1526,7 +1529,9 @@ export function NewApplicationForm() {
           : "";
 
       const duplicateMessage =
-        data.duplicateField === "registrationNumber" || data.duplicateField === "tin"
+        data.duplicateField === "businessName" || data.error === "This business is under settlement. Kindly use another business name."
+          ? data.message ?? "This business is under settlement. Kindly use another business name."
+          : data.duplicateField === "registrationNumber" || data.duplicateField === "tin"
           ? data.message ??
             `An application with this ${
               data.duplicateField === "registrationNumber" ? "Registration Number" : "TIN"
@@ -1785,6 +1790,7 @@ export function NewApplicationForm() {
             value={info}
             onChange={applyInfoChange}
             applicationType="NEW"
+            applicationId={applicationId}
             onFieldBlur={validateFieldOnBlur}
             onClearFieldError={(field) => {
               setFieldErrors((current) => {

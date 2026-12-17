@@ -1,12 +1,18 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { safeApiErrorMessage } from "@/lib/api-errors";
 import {
   ApplicantEligibilityError,
   DuplicateBusinessIdentityError,
+  FLAGGED_BUSINESS_NAME_MESSAGE,
+  FlaggedBusinessNameError,
   getApplicantApplicationDetail,
   saveApplicantApplication,
 } from "@/lib/applications";
 import { resolveApplicantSessionContext } from "@/lib/applicant-api";
+import {
+  BusinessNameVerificationRequiredError,
+  buildBusinessNameVerificationErrorBody,
+} from "@/lib/business-name-check";
 import type { SaveApplicationInput } from "@/lib/applicant-types";
 import {
   buildDocumentMaxSizeError,
@@ -130,6 +136,22 @@ export async function PATCH(req: Request, context: RouteContext) {
 
     return NextResponse.json({ application: saved });
   } catch (error) {
+    if (error instanceof BusinessNameVerificationRequiredError) {
+      return NextResponse.json(buildBusinessNameVerificationErrorBody(error), { status: 409 });
+    }
+
+    if (error instanceof FlaggedBusinessNameError) {
+      return NextResponse.json(
+        {
+          error: FLAGGED_BUSINESS_NAME_MESSAGE,
+          duplicateField: "businessName",
+          fieldErrors: { businessName: FLAGGED_BUSINESS_NAME_MESSAGE },
+          message: FLAGGED_BUSINESS_NAME_MESSAGE,
+        },
+        { status: 409 }
+      );
+    }
+
     if (error instanceof DuplicateBusinessIdentityError) {
       const fieldLabel =
         error.field === "registrationNumber" ? "Registration Number" : "TIN";

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listBploApplicationsPaginated } from "@/lib/bplo-applications";
+import { countBploQueueByStatus, listBploApplicationsPaginated } from "@/lib/bplo-applications";
 import { resolveApplicantProfileImageUrl } from "@/lib/profile-image-url";
 import { StatusBadge } from "@/components/applicant/status-badge";
 import type { ApplicationStatus } from "@/lib/applicant-types";
@@ -16,14 +16,32 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { UserAvatar } from "@/components/ui/user-avatar";
 
+type QueueStatusTab = "ALL" | "SUBMITTED" | "UNDER_REVIEW" | "RETURNED_FOR_CORRECTION";
+
 interface PageProps {
   searchParams: Promise<{
     search?: string;
     type?: "ALL" | "NEW" | "RENEWAL" | "CLOSURE";
-    status?: "ALL" | "SUBMITTED" | "UNDER_REVIEW" | "RETURNED_FOR_CORRECTION";
+    status?: QueueStatusTab;
     page?: string;
     pageSize?: string;
   }>;
+}
+
+const STATUS_TABS: { id: QueueStatusTab; label: string; hint: string }[] = [
+  { id: "ALL", label: "All", hint: "Every application in review" },
+  { id: "SUBMITTED", label: "Submitted", hint: "Awaiting initial review" },
+  { id: "UNDER_REVIEW", label: "Under Review", hint: "Currently being reviewed" },
+  { id: "RETURNED_FOR_CORRECTION", label: "Returned", hint: "Awaiting applicant correction" },
+];
+
+function buildQueueHref(params: Record<string, string | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value);
+  }
+  const qs = query.toString();
+  return qs ? `/bplo/applications?${qs}` : "/bplo/applications";
 }
 
 function formatDate(dateString: string): string {
@@ -37,14 +55,22 @@ function formatDate(dateString: string): string {
 
 export default async function BploApplicationsQueuePage({ searchParams }: PageProps) {
   const filters = await searchParams;
-  const queueResult = await listBploApplicationsPaginated(
-    {
-      search: filters.search,
-      type: filters.type ?? "ALL",
-      status: filters.status ?? "ALL",
-    },
-    { page: filters.page, pageSize: filters.pageSize }
-  );
+  const activeType = filters.type ?? "ALL";
+  const activeStatus: QueueStatusTab = STATUS_TABS.some((tab) => tab.id === filters.status)
+    ? (filters.status as QueueStatusTab)
+    : "ALL";
+  const [queueResult, statusCounts] = await Promise.all([
+    listBploApplicationsPaginated(
+      {
+        search: filters.search,
+        type: activeType,
+        status: activeStatus,
+      },
+      { page: filters.page, pageSize: filters.pageSize }
+    ),
+    countBploQueueByStatus({ search: filters.search, type: activeType }),
+  ]);
+  const activeTabLabel = STATUS_TABS.find((tab) => tab.id === activeStatus)?.label ?? "All";
 
   const rowsWithPics = await Promise.all(
     queueResult.records.map(async (row) => {
@@ -55,11 +81,11 @@ export default async function BploApplicationsQueuePage({ searchParams }: PagePr
     })
   );
 
-  const hasActiveFilters = filters.search || filters.type !== "ALL" || filters.status !== "ALL";
+  const hasActiveFilters = Boolean(filters.search) || activeType !== "ALL" || activeStatus !== "ALL";
   const queryParams = {
     search: filters.search,
-    type: filters.type !== "ALL" ? filters.type : undefined,
-    status: filters.status !== "ALL" ? filters.status : undefined,
+    type: activeType !== "ALL" ? activeType : undefined,
+    status: activeStatus !== "ALL" ? activeStatus : undefined,
     page: filters.page,
     pageSize: filters.pageSize,
   };
@@ -74,9 +100,10 @@ export default async function BploApplicationsQueuePage({ searchParams }: PagePr
 
       <SectionCard
         title="Queue Filters"
-        description="Search by application number, applicant, business name, type, or review-stage workflow status."
+        description="Search by application number, applicant, business name, or application type."
       >
         <form method="GET" className="space-y-4">
+          {activeStatus !== "ALL" ? <input type="hidden" name="status" value={activeStatus} /> : null}
           <div>
             <input
               id="bplo-applications-search"
@@ -97,7 +124,7 @@ export default async function BploApplicationsQueuePage({ searchParams }: PagePr
               <select
                 id="bplo-applications-type"
                 name="type"
-                defaultValue={filters.type ?? "ALL"}
+                defaultValue={activeType}
                 className={`${bploFormControlClass} sm:w-48`}
               >
                 <option value="ALL">All Types</option>
@@ -107,22 +134,6 @@ export default async function BploApplicationsQueuePage({ searchParams }: PagePr
               </select>
             </div>
 
-            <div className="min-w-0 flex-1 sm:w-auto sm:flex-none">
-              <label className="ui-caption mb-1.5 block font-medium" htmlFor="bplo-applications-status">
-                Workflow Status
-              </label>
-              <select
-                id="bplo-applications-status"
-                name="status"
-                defaultValue={filters.status ?? "ALL"}
-                className={`${bploFormControlClass} sm:w-48`}
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="SUBMITTED">Submitted</option>
-                <option value="UNDER_REVIEW">Under Review</option>
-                <option value="RETURNED_FOR_CORRECTION">Returned for Correction</option>
-              </select>
-            </div>
 
             <div className="flex gap-2 sm:gap-2">
               <button type="submit" className={actionButtonStyles("primary", "md", "flex-1 sm:flex-none")}>
@@ -140,12 +151,57 @@ export default async function BploApplicationsQueuePage({ searchParams }: PagePr
 
       <SectionCard
         title="Review Queue"
-        description={`${queueResult.totalCount} application${queueResult.totalCount === 1 ? "" : "s"} match your filters.`}
+        description={`${queueResult.totalCount} application${queueResult.totalCount === 1 ? "" : "s"} in ${activeTabLabel === "All" ? "the queue" : `“${activeTabLabel}”`} match your filters.`}
       >
+        <nav
+          aria-label="Filter queue by workflow status"
+          className="-mx-1 mb-4 overflow-x-auto border-b border-[var(--border-color)] px-1"
+        >
+          <ul className="flex min-w-max gap-1">
+            {STATUS_TABS.map((tab) => {
+              const isActive = tab.id === activeStatus;
+              return (
+                <li key={tab.id}>
+                  <Link
+                    href={buildQueueHref({
+                      search: filters.search,
+                      type: activeType !== "ALL" ? activeType : undefined,
+                      status: tab.id !== "ALL" ? tab.id : undefined,
+                      pageSize: filters.pageSize,
+                    })}
+                    aria-current={isActive ? "page" : undefined}
+                    title={tab.hint}
+                    className={`-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40 ${
+                      isActive
+                        ? "border-[var(--primary)] text-[var(--primary)]"
+                        : "border-transparent text-[var(--ink-muted)] hover:border-[var(--border-color)] hover:text-[var(--foreground)]"
+                    }`}
+                  >
+                    {tab.label}
+                    <span
+                      className={`inline-flex min-w-[1.5rem] justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+                        isActive
+                          ? "bg-[var(--primary)] text-white"
+                          : "bg-[var(--muted-surface)] text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {statusCounts[tab.id]}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
         {rowsWithPics.length === 0 ? (
           <EmptyState
             title="No applications found."
-            description="Try adjusting the search keyword, application type, or workflow status."
+            description={
+              activeStatus === "ALL"
+                ? "Try adjusting the search keyword or application type."
+                : `No “${activeTabLabel}” applications match. Try another status tab or adjust the search.`
+            }
             action={
               hasActiveFilters ? (
                 <Link href="/bplo/applications" className={actionButtonStyles("secondary", "sm")}>

@@ -62,6 +62,8 @@ export async function POST(req: Request) {
         items: batchValidation.value,
         isActive: true,
         updatedById: session.user.id,
+        actorName: session.user.name ?? session.user.email ?? "Super Admin",
+        actorRole: session.user.role ?? "SUPER_ADMIN",
       });
 
       await logSettingsAction(
@@ -111,6 +113,8 @@ export async function POST(req: Request) {
       amount: amountCheck.amount,
       isActive: true,
       updatedById: session.user.id,
+      actorName: session.user.name ?? session.user.email ?? "Super Admin",
+      actorRole: session.user.role ?? "SUPER_ADMIN",
     });
 
     await logSettingsAction(
@@ -161,7 +165,20 @@ export async function PATCH(req: Request) {
       id,
       ...(typeof amount === "number" ? { amount } : {}),
       updatedById: session.user.id,
+      actorName: session.user.name ?? session.user.email ?? "Super Admin",
+      actorRole: session.user.role ?? "SUPER_ADMIN",
     });
+
+    await logSettingsAction(
+      session.user.id,
+      session.user.name ?? session.user.email ?? null,
+      "SUPER_ADMIN",
+      "FEE_CONFIGURATION",
+      item.id,
+      "UPDATED",
+      `Fee configuration updated: ${item.category} / ${item.classification} = PHP ${item.amount}`,
+      { category: item.category, classification: item.classification, amount: item.amount, isActive: item.isActive }
+    );
 
     return NextResponse.json({ success: true, item });
   } catch {
@@ -188,7 +205,11 @@ export async function DELETE(req: Request) {
   }
 
   try {
-    const item = await deleteFeeConfigurationItem(id.trim());
+    const item = await deleteFeeConfigurationItem(id.trim(), {
+      id: session.user.id,
+      name: session.user.name ?? session.user.email ?? "Super Admin",
+      role: session.user.role ?? "SUPER_ADMIN",
+    });
     await logSettingsAction(
       session.user.id,
       session.user.name ?? session.user.email ?? null,

@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/applicant/status-badge";
 import { StatusTracker } from "@/components/applicant/status-tracker";
 import { BploApplicationReviewSection } from "@/components/bplo/bplo-application-review-section";
 import { BploLocationMapViewer } from "@/components/bplo/bplo-location-map-viewer";
+import { BploBusinessNameVerificationPanel } from "@/components/bplo/bplo-business-name-verification-panel";
 import type { ApplicationStatus, BusinessInfo } from "@/lib/applicant-types";
 import { DetailHeader } from "@/components/ui/detail-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -323,6 +324,10 @@ export default async function BploApplicationDetailPage({ params }: PageProps) {
           />
         </div>
       </SectionCard>
+
+      {application.applicationType === "NEW" ? (
+        <BploBusinessNameVerificationPanel applicationId={application.id} />
+      ) : null}
 
       <BploApplicationReviewSection
         applicationId={application.id}

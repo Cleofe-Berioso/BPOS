@@ -222,7 +222,46 @@ export function SuperAdminLocationReport({ rows }: { rows: SuperAdminLocationRow
                 </div>
               </div>
               <div className={superadminSummaryTileClass}>
-                <p className={superadminSummaryLabelClass}>Status Mix</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className={superadminSummaryLabelClass}>Status Mix</p>
+                  <ReportRecordViewTrigger
+                    size="xs"
+                    payload={{
+                      title: "Location Verification Status Mix",
+                      subtitle: "Business Location Report • Status Breakdown",
+                      badge: `${summary.verified} Verified`,
+                      summary: {
+                        headline: `${summary.verified} Verified • ${summary.pending} Pending • ${summary.needsCorrection} Needs Correction`,
+                        narrative: `Across ${summary.total} stored business location pins, ${summary.verified} are verified, ${summary.pending} are pending verification, and ${summary.needsCorrection} require correction.`,
+                        kpis: [
+                          { label: "Pending", value: summary.pending },
+                          { label: "Verified", value: summary.verified },
+                          { label: "Needs Correction", value: summary.needsCorrection },
+                          { label: "Total Locations", value: summary.total },
+                        ],
+                      },
+                      generalInfo: [
+                        { label: "Report", value: "Business Location Report" },
+                        { label: "Metric Category", value: "Verification Status Mix" },
+                        { label: "Total Records", value: String(summary.total) },
+                      ],
+                      details: {
+                        fields: [
+                          { label: "Pending Locations", value: String(summary.pending) },
+                          { label: "Verified Locations", value: String(summary.verified) },
+                          { label: "Needs Correction", value: String(summary.needsCorrection) },
+                        ],
+                        breakdownRows: rows.map((r) => ({ ...r })),
+                        breakdownColumns: [
+                          { key: "businessName", label: "Business" },
+                          { key: "applicationNumber", label: "Application No." },
+                          { key: "barangay", label: "Barangay" },
+                          { key: "status", label: "Status" },
+                        ],
+                      },
+                    }}
+                  />
+                </div>
                 <div className="mt-2 space-y-1.5 text-sm text-[var(--ink-muted)]">
                   <p>Pending: <span className="font-semibold text-[var(--foreground)]">{summary.pending}</span></p>
                   <p>Verified: <span className="font-semibold text-[var(--foreground)]">{summary.verified}</span></p>
@@ -230,7 +269,46 @@ export function SuperAdminLocationReport({ rows }: { rows: SuperAdminLocationRow
                 </div>
               </div>
               <div className={superadminSummaryTileClass}>
-                <p className={superadminSummaryLabelClass}>Application Types</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className={superadminSummaryLabelClass}>Application Types</p>
+                  <ReportRecordViewTrigger
+                    size="xs"
+                    payload={{
+                      title: "Location Records by Application Type",
+                      subtitle: "Business Location Report • Filing Mix",
+                      badge: `${summary.total} Total`,
+                      summary: {
+                        headline: `${summary.newCount} New • ${summary.renewalCount} Renewal • ${summary.closureCount} Closure`,
+                        narrative: `Distribution of pinned business locations across New (${summary.newCount}), Renewal (${summary.renewalCount}), and Closure (${summary.closureCount}) applications.`,
+                        kpis: [
+                          { label: "New", value: summary.newCount },
+                          { label: "Renewal", value: summary.renewalCount },
+                          { label: "Closure", value: summary.closureCount },
+                          { label: "Total", value: summary.total },
+                        ],
+                      },
+                      generalInfo: [
+                        { label: "Report", value: "Business Location Report" },
+                        { label: "Metric Category", value: "Application Type Breakdown" },
+                        { label: "Total Records", value: String(summary.total) },
+                      ],
+                      details: {
+                        fields: [
+                          { label: "New Applications", value: String(summary.newCount) },
+                          { label: "Renewal Applications", value: String(summary.renewalCount) },
+                          { label: "Closure Applications", value: String(summary.closureCount) },
+                        ],
+                        breakdownRows: rows.map((r) => ({ ...r })),
+                        breakdownColumns: [
+                          { key: "businessName", label: "Business" },
+                          { key: "applicationNumber", label: "Application No." },
+                          { key: "applicationType", label: "Type" },
+                          { key: "barangay", label: "Barangay" },
+                        ],
+                      },
+                    }}
+                  />
+                </div>
                 <div className="mt-2 space-y-1.5 text-sm text-[var(--ink-muted)]">
                   <p>New: <span className="font-semibold text-[var(--foreground)]">{summary.newCount}</span></p>
                   <p>Renewal: <span className="font-semibold text-[var(--foreground)]">{summary.renewalCount}</span></p>
@@ -238,7 +316,36 @@ export function SuperAdminLocationReport({ rows }: { rows: SuperAdminLocationRow
                 </div>
               </div>
               <div className={superadminSummaryTileClass}>
-                <p className={superadminSummaryLabelClass}>Viewing Mode</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className={superadminSummaryLabelClass}>Viewing Mode</p>
+                  <ReportRecordViewTrigger
+                    size="xs"
+                    payload={{
+                      title: "Viewing Mode — Read-Only Oversight",
+                      subtitle: "Business Location Report • Governance Policy",
+                      badge: "Read-Only",
+                      summary: {
+                        headline: "Read-Only IT Administrator Oversight Mode",
+                        narrative: "IT Administrators can inspect all business location pins, coordinates, and verification history without modifying operational records.",
+                        kpis: [
+                          { label: "Access Level", value: "Read-Only" },
+                          { label: "Visible Records", value: summary.total },
+                        ],
+                      },
+                      generalInfo: [
+                        { label: "Report", value: "Business Location Report" },
+                        { label: "Role Scope", value: "IT Administrator (SUPER_ADMIN)" },
+                        { label: "Mutation Controls", value: "Disabled (Oversight Only)" },
+                      ],
+                      details: {
+                        fields: [
+                          { label: "Policy Summary", value: "No verify, edit, or return controls are available in this view.", fullWidth: true },
+                          { label: "Operational Authority", value: "BPLO Officials perform location verification and correction requests.", fullWidth: true },
+                        ],
+                      },
+                    }}
+                  />
+                </div>
                 <p className="mt-2 text-sm font-semibold text-[var(--foreground)]">Read-only report</p>
                 <p className="mt-1 text-sm text-[var(--ink-muted)]">No verify, edit, or return controls are available here.</p>
               </div>

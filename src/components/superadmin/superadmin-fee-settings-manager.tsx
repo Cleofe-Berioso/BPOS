@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { InfoBanner } from "@/components/ui/info-banner";
 import { RoleBadge } from "@/components/ui/role-badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { SectionCard } from "@/components/ui/section-card";
+import { ReportRecordViewTrigger } from "@/components/print/reports/report-record-view-modal";
 import { FormField } from "@/components/ui/form-field";
 import { ResponsiveDataTable } from "@/components/ui/responsive-data-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -30,6 +31,45 @@ type FeeCategoryOption = {
   label: string;
   classifications: string[];
   isCustom?: boolean;
+};
+
+type FeePriceMovement =
+  | "HIGHER_BEFORE"
+  | "LOWER_BEFORE"
+  | "INITIAL"
+  | "DELETED"
+  | "SAME";
+
+type FeePriceHistoryItem = {
+  id: string;
+  category: string;
+  categoryLabel: string;
+  classification: string;
+  previousAmount: number | null;
+  newAmount: number;
+  priceMovement: FeePriceMovement;
+  priceWasHighBefore: boolean;
+  priceWasLowBefore: boolean;
+  difference: number;
+  percentChange: number | null;
+  actorId?: string | null;
+  actorName: string;
+  actorRole: string;
+  description: string;
+  createdAt: string;
+};
+
+type FeeHistoryResponse = {
+  success?: boolean;
+  history?: FeePriceHistoryItem[];
+  summary?: {
+    totalCount: number;
+    higherBeforeCount: number;
+    lowerBeforeCount: number;
+    initialCount: number;
+    distinctCategoriesCount: number;
+  };
+  error?: string;
 };
 
 type CategoryResponse = {
@@ -163,6 +203,21 @@ export function SuperAdminFeeSettingsManager() {
   const [feePageSize, setFeePageSize] = useState<PaginationPageSize>(25);
   const [feeSearchQuery, setFeeSearchQuery] = useState("");
   const [showAddCategory, setShowAddCategory] = useState(false);
+
+  const [feeHistory, setFeeHistory] = useState<FeePriceHistoryItem[]>([]);
+  const [historySummary, setHistorySummary] = useState({
+    totalCount: 0,
+    higherBeforeCount: 0,
+    lowerBeforeCount: 0,
+    initialCount: 0,
+    distinctCategoriesCount: 0,
+  });
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyCategoryFilter, setHistoryCategoryFilter] = useState("ALL");
+  const [historyMovementFilter, setHistoryMovementFilter] = useState<"ALL" | "HIGHER_BEFORE" | "LOWER_BEFORE" | "INITIAL">("ALL");
+  const [historySearchQuery, setHistorySearchQuery] = useState("");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState<PaginationPageSize>(10);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [isDeletingCategory, setIsDeletingCategory] = useState(false);
   const [categoryForm, setCategoryForm] = useState({
@@ -194,17 +249,26 @@ export function SuperAdminFeeSettingsManager() {
     setFlash(null);
 
     try {
-      const [feeRes, penaltiesRes, extRes, jitRes] = await Promise.all([
+      const [feeRes, penaltiesRes, extRes, jitRes, historyRes] = await Promise.all([
         fetch("/api/superadmin/settings/fees", { cache: "no-store" }),
         fetch("/api/superadmin/settings/penalties", { cache: "no-store" }),
         fetch("/api/superadmin/settings/extensions", { cache: "no-store" }),
         fetch("/api/superadmin/settings/jit-portal", { cache: "no-store" }),
+        fetch("/api/superadmin/settings/fees/history?limit=250", { cache: "no-store" }),
       ]);
 
       const feeJson = (await feeRes.json()) as FeeResponse;
       const penaltiesJson = (await penaltiesRes.json()) as PenaltyResponse;
       const extJson = (await extRes.json()) as ExtensionResponse;
       const jitJson = (await jitRes.json()) as JitPortalResponse;
+
+      if (historyRes.ok) {
+        const histJson = (await historyRes.json()) as FeeHistoryResponse;
+        setFeeHistory(histJson.history ?? []);
+        if (histJson.summary) {
+          setHistorySummary(histJson.summary);
+        }
+      }
 
       if (!feeRes.ok || !penaltiesRes.ok || !extRes.ok || !jitRes.ok) {
         setFlash({
@@ -259,9 +323,80 @@ export function SuperAdminFeeSettingsManager() {
     void loadSettings();
   }, []);
 
+  const loadFeeHistory = useCallback(async (catFilter?: string, movFilter?: string) => {
+    setIsLoadingHistory(true);
+    try {
+      const params = new URLSearchParams();
+      const cat = catFilter !== undefined ? catFilter : historyCategoryFilter;
+      const mov = movFilter !== undefined ? movFilter : historyMovementFilter;
+      if (cat && cat !== "ALL") params.set("category", cat);
+      if (mov && mov !== "ALL") params.set("priceMovement", mov);
+      params.set("limit", "250");
+
+      const res = await fetch(`/api/superadmin/settings/fees/history?${params.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as FeeHistoryResponse;
+        setFeeHistory(json.history ?? []);
+        if (json.summary) {
+          setHistorySummary(json.summary);
+        }
+      }
+    } catch {
+      // Non-blocking
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [historyCategoryFilter, historyMovementFilter]);
+
   const categoryLabelMap = useMemo(() => {
     return new Map(categories.map((item) => [item.key, item.label]));
   }, [categories]);
+
+  const latestPriceHistoryMap = useMemo(() => {
+    const map = new Map<string, FeePriceHistoryItem>();
+    for (const item of feeHistory) {
+      const key = `${item.category}:::${item.classification}`;
+      if (!map.has(key)) {
+        map.set(key, item);
+      }
+    }
+    return map;
+  }, [feeHistory]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearchQuery.trim().toLowerCase();
+    return feeHistory.filter((item) => {
+      if (historyCategoryFilter !== "ALL" && item.category !== historyCategoryFilter) {
+        return false;
+      }
+      if (historyMovementFilter === "HIGHER_BEFORE" && !item.priceWasHighBefore) {
+        return false;
+      }
+      if (historyMovementFilter === "LOWER_BEFORE" && !item.priceWasLowBefore) {
+        return false;
+      }
+      if (historyMovementFilter === "INITIAL" && item.priceMovement !== "INITIAL") {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.category.toLowerCase().includes(q) ||
+        item.categoryLabel.toLowerCase().includes(q) ||
+        item.classification.toLowerCase().includes(q) ||
+        item.actorName.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+      );
+    });
+  }, [feeHistory, historyCategoryFilter, historyMovementFilter, historySearchQuery]);
+
+  const historyPagination = useMemo(() => {
+    const totalCount = filteredHistory.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / historyPageSize));
+    const safePage = Math.min(Math.max(1, historyPage), totalPages);
+    const start = (safePage - 1) * historyPageSize;
+    const items = filteredHistory.slice(start, start + historyPageSize);
+    return { totalCount, totalPages, page: safePage, items };
+  }, [filteredHistory, historyPage, historyPageSize]);
 
   const selectedCategory = useMemo(() => {
     return categories.find((item) => item.key === feeForm.category) ?? null;
@@ -827,11 +962,195 @@ export function SuperAdminFeeSettingsManager() {
 
       {isLoading ? <LoadingState message="Loading fee settings…" compact /> : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Active Fee Categories" value={summary.activeCategories.toString()} subtitle="Categories with active configured entries" tone="blue" />
-        <StatCard title="Renewal Surcharge" value={`${summary.renewalSurcharge.toLocaleString("en-PH")} %`} subtitle="Applied to late renewals" tone="amber" />
-        <StatCard title="Monthly Interest" value={`${summary.monthlyInterest.toLocaleString("en-PH")} %`} subtitle="Applied per late month" tone="slate" />
-        <StatCard title="Active Extension" value={summary.activeExtension} subtitle="Current enabled renewal extension" tone="green" />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          title="Active Fee Categories"
+          value={summary.activeCategories.toString()}
+          subtitle="Categories with active configured entries"
+          tone="blue"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Active Fee Categories",
+                subtitle: "System Fee Settings • Fee Table Configuration",
+                badge: summary.activeCategories.toString(),
+                summary: {
+                  headline: `${summary.activeCategories} Active Fee Categories`,
+                  narrative: `${summary.activeCategories} business fee categories currently have active configured Mayor's Permit Fee entries across built-in and custom schedules.`,
+                  kpis: [
+                    { label: "Active Fee Categories", value: summary.activeCategories },
+                    { label: "Total Categories", value: categories.length },
+                    { label: "Configured Fee Rows", value: feeItems.length },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Metric", value: "Active Fee Categories" },
+                  { label: "Active Count", value: String(summary.activeCategories) },
+                  { label: "Module", value: "System Fee Settings" },
+                ],
+                details: {
+                  fields: categories.map((cat) => ({
+                    label: cat.label,
+                    value: `${cat.classifications.length === 1 && cat.classifications[0] === FIXED_FEE_CLASSIFICATION ? "Fixed Fee" : "Asset / Worker Bracket"} (${cat.key})`,
+                  })),
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="Price Movement Tracking"
+          value={historySummary.totalCount.toString()}
+          subtitle={`${historySummary.lowerBeforeCount} lower before • ${historySummary.higherBeforeCount} higher before`}
+          tone="slate"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Fee Price Movement Tracking",
+                subtitle: "System Fee Settings • Historical Price Revisions",
+                badge: `${historySummary.totalCount} Revisions`,
+                summary: {
+                  headline: `${historySummary.totalCount} Fee Price Revisions Tracked`,
+                  narrative: `Audit history tracks revisions across business categories and lines of business, recording whether the fee was high before or low before.`,
+                  kpis: [
+                    { label: "Total Revisions", value: historySummary.totalCount },
+                    { label: "Lower Before (Increased)", value: historySummary.lowerBeforeCount },
+                    { label: "Higher Before (Decreased)", value: historySummary.higherBeforeCount },
+                    { label: "Initial Base Rates", value: historySummary.initialCount },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Metric", value: "Price Movement Tracking" },
+                  { label: "Tracked Revisions", value: String(historySummary.totalCount) },
+                  { label: "Categories with Revisions", value: String(historySummary.distinctCategoriesCount) },
+                  { label: "Module", value: "System Fee Settings" },
+                ],
+                details: {
+                  fields: [
+                    { label: "Rate Increases (Lower Before)", value: `${historySummary.lowerBeforeCount} revisions where price was lower before` },
+                    { label: "Rate Decreases (Higher Before)", value: `${historySummary.higherBeforeCount} revisions where price was higher before` },
+                    { label: "Initial Rates Configured", value: `${historySummary.initialCount} base fee configurations` },
+                  ],
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="Renewal Surcharge"
+          value={`${summary.renewalSurcharge.toLocaleString("en-PH")} %`}
+          subtitle="Applied to late renewals"
+          tone="amber"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Renewal Surcharge (%)",
+                subtitle: "System Fee Settings • Surcharge & Interest Policy",
+                badge: `${summary.renewalSurcharge}%`,
+                summary: {
+                  headline: `Renewal Surcharge: ${summary.renewalSurcharge}%`,
+                  narrative: `A ${summary.renewalSurcharge}% surcharge on the Mayor's Permit Fee is applied automatically to late business permit renewals unless waived by an active renewal extension.`,
+                  kpis: [
+                    { label: "Renewal Surcharge", value: `${summary.renewalSurcharge}%` },
+                    { label: "Monthly Interest", value: `${summary.monthlyInterest}%` },
+                    { label: "Liquor / Tobacco Add-On", value: `${penaltyForm.liquorTobaccoAddOnPercent}%` },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Metric", value: "Renewal Surcharge (%)" },
+                  { label: "Configured Rate", value: `${summary.renewalSurcharge}%` },
+                  { label: "Applies To", value: "Late permit renewals (> 12 overdue months)" },
+                ],
+                details: {
+                  fields: [
+                    { label: "Renewal Surcharge Rate", value: `${summary.renewalSurcharge}%` },
+                    { label: "Monthly Interest Rate", value: `${summary.monthlyInterest}%` },
+                    { label: "Liquor / Tobacco Add-On Rate", value: `${penaltyForm.liquorTobaccoAddOnPercent}%` },
+                    { label: "Active Extension", value: summary.activeExtension },
+                  ],
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="Monthly Interest"
+          value={`${summary.monthlyInterest.toLocaleString("en-PH")} %`}
+          subtitle="Applied per late month"
+          tone="slate"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Monthly Interest (%)",
+                subtitle: "System Fee Settings • Surcharge & Interest Policy",
+                badge: `${summary.monthlyInterest}% / mo`,
+                summary: {
+                  headline: `Monthly Interest: ${summary.monthlyInterest}% per overdue month`,
+                  narrative: `A ${summary.monthlyInterest}% monthly interest rate on the Mayor's Permit Fee is applied per overdue month on late renewals unless waived by an active renewal extension.`,
+                  kpis: [
+                    { label: "Monthly Interest", value: `${summary.monthlyInterest}%` },
+                    { label: "Renewal Surcharge", value: `${summary.renewalSurcharge}%` },
+                    { label: "Active Extension", value: summary.activeExtension },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Metric", value: "Monthly Interest (%)" },
+                  { label: "Configured Rate", value: `${summary.monthlyInterest}% per month` },
+                  { label: "Applies To", value: "Late permit renewals (> 12 overdue months)" },
+                ],
+                details: {
+                  fields: [
+                    { label: "Monthly Interest Rate", value: `${summary.monthlyInterest}%` },
+                    { label: "Renewal Surcharge Rate", value: `${summary.renewalSurcharge}%` },
+                    { label: "Active Extension", value: summary.activeExtension },
+                  ],
+                },
+              }}
+            />
+          }
+        />
+        <StatCard
+          title="Active Extension"
+          value={summary.activeExtension}
+          subtitle="Current enabled renewal extension"
+          tone="green"
+          action={
+            <ReportRecordViewTrigger
+              size="xs"
+              payload={{
+                title: "Active Renewal Extension",
+                subtitle: "System Fee Settings • Renewal Extension Windows",
+                badge: summary.activeExtension,
+                summary: {
+                  headline: `Active Extension: ${summary.activeExtension}`,
+                  narrative: "Current enabled renewal extension window configured for waiving late renewal surcharge and/or interest.",
+                  kpis: [
+                    { label: "Active Extension", value: summary.activeExtension },
+                    { label: "Configured Extensions", value: extensions.length },
+                  ],
+                },
+                generalInfo: [
+                  { label: "Metric", value: "Active Renewal Extension" },
+                  { label: "Current Status", value: summary.activeExtension },
+                  { label: "Total Extension Windows", value: String(extensions.length) },
+                ],
+                details: {
+                  fields:
+                    extensions.length > 0
+                      ? extensions.map((ext) => ({
+                          label: `${ext.startDate.slice(0, 10)} to ${ext.endDate.slice(0, 10)}`,
+                          value: `${ext.isActive ? "Enabled" : "Disabled"} • Waive Surcharge: ${ext.waiveSurcharge ? "Yes" : "No"} • Waive Interest: ${ext.waiveInterest ? "Yes" : "No"}`,
+                        }))
+                      : [{ label: "Configured Extensions", value: "None configured" }],
+                },
+              }}
+            />
+          }
+        />
       </div>
 
       <SectionCard
@@ -1113,28 +1432,75 @@ export function SuperAdminFeeSettingsManager() {
                       <th className="px-4 py-3.5 font-semibold">Category</th>
                       <th className="px-4 py-3.5 font-semibold">Classification</th>
                       <th className="px-4 py-3.5 font-semibold">Amount</th>
+                      <th className="px-4 py-3.5 font-semibold">Price Movement / History</th>
                       <th className="px-4 py-3.5 font-semibold">Updated At</th>
                       <th className="px-4 py-3.5 font-semibold">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {feePagination.items.map((item) => (
-                      <tr key={item.id} className="align-top">
-                        <td className="px-4 py-3.5 font-medium text-[var(--foreground)]">{categoryLabelMap.get(item.category) ?? item.category}</td>
-                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">{item.classification}</td>
-                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">{formatAmount(item.amount)}</td>
-                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">{formatDate(item.updatedAt)}</td>
-                        <td className="px-4 py-3.5">
-                          <button
-                            type="button"
-                            className={actionButtonStyles("danger", "sm")}
-                            onClick={() => void deleteFeeItem(item)}
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {feePagination.items.map((item) => {
+                      const hist = latestPriceHistoryMap.get(`${item.category}:::${item.classification}`);
+                      return (
+                        <tr key={item.id} className="align-top">
+                          <td className="px-4 py-3.5 font-medium text-[var(--foreground)]">
+                            <div>{categoryLabelMap.get(item.category) ?? item.category}</div>
+                            <div className="text-[11px] font-mono text-[var(--ink-muted)]">{item.category}</div>
+                          </td>
+                          <td className="px-4 py-3.5 text-[var(--ink-muted)]">{item.classification}</td>
+                          <td className="px-4 py-3.5 font-semibold text-[var(--foreground)]">{formatAmount(item.amount)}</td>
+                          <td className="px-4 py-3.5">
+                            {hist ? (
+                              <div className="flex flex-col gap-0.5">
+                                {hist.priceWasLowBefore ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                                    <span>▲ Lower Before</span>
+                                    <span className="text-[10px] opacity-80">(was {formatAmount(hist.previousAmount!)})</span>
+                                  </span>
+                                ) : hist.priceWasHighBefore ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                                    <span>▼ Higher Before</span>
+                                    <span className="text-[10px] opacity-80">(was {formatAmount(hist.previousAmount!)})</span>
+                                  </span>
+                                ) : hist.priceMovement === "DELETED" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                                    ✕ Deleted
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                                    ● Initial Rate
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[var(--ink-muted)]">Current</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-[var(--ink-muted)]">{formatDate(item.updatedAt)}</td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                className={actionButtonStyles("secondary", "sm")}
+                                onClick={() => {
+                                  setHistoryCategoryFilter(item.category);
+                                  setHistoryPage(1);
+                                  document.getElementById("fee-history-section")?.scrollIntoView({ behavior: "smooth" });
+                                }}
+                              >
+                                History
+                              </button>
+                              <button
+                                type="button"
+                                className={actionButtonStyles("danger", "sm")}
+                                onClick={() => void deleteFeeItem(item)}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )
@@ -1153,23 +1519,55 @@ export function SuperAdminFeeSettingsManager() {
                 </div>
               ) : (
                 <div className="space-y-3 p-4">
-                  {feePagination.items.map((item) => (
-                    <article key={item.id} className="app-surface p-4">
-                      <p className="text-sm font-semibold text-[var(--foreground)]">{categoryLabelMap.get(item.category) ?? item.category}</p>
-                      <p className="ui-caption">{item.classification}</p>
-                      <p className="mt-1 text-sm text-[var(--ink-muted)]">{formatAmount(item.amount)}</p>
-                      <p className="mt-1 ui-caption">Updated: {formatDate(item.updatedAt)}</p>
-                      <div className="mt-3 flex justify-end">
-                        <button
-                          type="button"
-                          className={actionButtonStyles("danger", "sm")}
-                          onClick={() => void deleteFeeItem(item)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </article>
-                  ))}
+                  {feePagination.items.map((item) => {
+                    const hist = latestPriceHistoryMap.get(`${item.category}:::${item.classification}`);
+                    return (
+                      <article key={item.id} className="app-surface p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-[var(--foreground)]">{categoryLabelMap.get(item.category) ?? item.category}</p>
+                            <p className="ui-caption">{item.classification}</p>
+                          </div>
+                          {hist?.priceWasLowBefore ? (
+                            <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                              ▲ Lower Before
+                            </span>
+                          ) : hist?.priceWasHighBefore ? (
+                            <span className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                              ▼ Higher Before
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-sm font-semibold text-[var(--foreground)]">{formatAmount(item.amount)}</p>
+                        {hist?.previousAmount !== null && hist?.previousAmount !== undefined ? (
+                          <p className="text-xs text-[var(--ink-muted)]">
+                            Previous: {formatAmount(hist.previousAmount)} ({hist.priceWasLowBefore ? "Price was lower before" : "Price was higher before"})
+                          </p>
+                        ) : null}
+                        <p className="mt-1 ui-caption">Updated: {formatDate(item.updatedAt)}</p>
+                        <div className="mt-3 flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            className={actionButtonStyles("secondary", "sm")}
+                            onClick={() => {
+                              setHistoryCategoryFilter(item.category);
+                              setHistoryPage(1);
+                              document.getElementById("fee-history-section")?.scrollIntoView({ behavior: "smooth" });
+                            }}
+                          >
+                            History
+                          </button>
+                          <button
+                            type="button"
+                            className={actionButtonStyles("danger", "sm")}
+                            onClick={() => void deleteFeeItem(item)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )
             }
@@ -1190,6 +1588,381 @@ export function SuperAdminFeeSettingsManager() {
               onPageSizeChange={(nextSize) => {
                 setFeePageSize(nextSize);
                 setFeePage(1);
+              }}
+            />
+          ) : null}
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        title="Fee Price Movement & Modification History"
+        description="Historical price adjustments per category and line of business, recording whether the price was high before or low before."
+      >
+        <div id="fee-history-section" className="space-y-4">
+          {/* Quick Metric Cards */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">Total Revisions</p>
+              <p className="mt-1 text-xl font-bold text-[var(--foreground)]">{historySummary.totalCount}</p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Across {historySummary.distinctCategoriesCount} categories</p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+              <p className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Lower Before</p>
+              <p className="mt-1 text-xl font-bold text-amber-800 dark:text-amber-200">▲ {historySummary.lowerBeforeCount}</p>
+              <p className="mt-0.5 text-xs text-amber-700/80 dark:text-amber-400">Price was increased (was lower before)</p>
+            </div>
+            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-900/50 dark:bg-blue-950/30">
+              <p className="text-xs font-semibold uppercase tracking-wider text-blue-800 dark:text-blue-300">Higher Before</p>
+              <p className="mt-1 text-xl font-bold text-blue-800 dark:text-blue-200">▼ {historySummary.higherBeforeCount}</p>
+              <p className="mt-0.5 text-xs text-blue-700/80 dark:text-blue-400">Price was decreased (was higher before)</p>
+            </div>
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-sunken)] p-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">Initial Configurations</p>
+              <p className="mt-1 text-xl font-bold text-[var(--foreground)]">● {historySummary.initialCount}</p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">Base fee establishments</p>
+            </div>
+          </div>
+
+          {/* Filter Bar */}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="history-cat-filter" className="text-xs font-semibold text-[var(--ink-muted)]">
+                Category:
+              </label>
+              <select
+                id="history-cat-filter"
+                value={historyCategoryFilter}
+                onChange={(e) => {
+                  setHistoryCategoryFilter(e.target.value);
+                  setHistoryPage(1);
+                }}
+                className={`text-sm ${superadminFormControlClass}`}
+              >
+                <option value="ALL">All Categories / Lines of Business ({categories.length})</option>
+                {categories.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.label} {c.isCustom ? "(Custom)" : ""}
+                  </option>
+                ))}
+              </select>
+
+              <label htmlFor="history-mov-filter" className="ml-2 text-xs font-semibold text-[var(--ink-muted)]">
+                Movement:
+              </label>
+              <select
+                id="history-mov-filter"
+                value={historyMovementFilter}
+                onChange={(e) => {
+                  setHistoryMovementFilter(e.target.value as any);
+                  setHistoryPage(1);
+                }}
+                className={`text-sm ${superadminFormControlClass}`}
+              >
+                <option value="ALL">All Movements ({historySummary.totalCount})</option>
+                <option value="LOWER_BEFORE">▲ Lower Before ({historySummary.lowerBeforeCount})</option>
+                <option value="HIGHER_BEFORE">▼ Higher Before ({historySummary.higherBeforeCount})</option>
+                <option value="INITIAL">● Initial Base Rates ({historySummary.initialCount})</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="search"
+                value={historySearchQuery}
+                onChange={(e) => {
+                  setHistorySearchQuery(e.target.value);
+                  setHistoryPage(1);
+                }}
+                placeholder="Search history by category, classification, actor…"
+                className={`flex-1 text-sm ${superadminFormControlClass}`}
+              />
+              <button
+                type="button"
+                onClick={() => void loadFeeHistory()}
+                disabled={isLoadingHistory}
+                className={actionButtonStyles("secondary", "sm")}
+              >
+                {isLoadingHistory ? "Refreshing…" : "Refresh History"}
+              </button>
+            </div>
+          </div>
+
+          {/* Table / Mobile Cards */}
+          <ResponsiveDataTable
+            title="Historical Fee Price Revisions"
+            description={
+              isLoadingHistory
+                ? "Loading history..."
+                : `${historyPagination.totalCount} price revision records`
+            }
+            switchAt="xl"
+            table={
+              filteredHistory.length === 0 ? (
+                <div className="p-5">
+                  <EmptyState
+                    title="No fee history found"
+                    description={
+                      feeHistory.length === 0
+                        ? "Fee modifications and price adjustments will be tracked and displayed here."
+                        : "No price records match the selected category or filter."
+                    }
+                  />
+                </div>
+              ) : (
+                <table className={superadminTableClass}>
+                  <thead>
+                    <tr>
+                      <th className="px-4 py-3.5 font-semibold">Category / Line of Business</th>
+                      <th className="px-4 py-3.5 font-semibold">Classification</th>
+                      <th className="px-4 py-3.5 font-semibold">Previous Price</th>
+                      <th className="px-4 py-3.5 font-semibold">New Price</th>
+                      <th className="px-4 py-3.5 font-semibold">Historical Status</th>
+                      <th className="px-4 py-3.5 font-semibold">Difference</th>
+                      <th className="px-4 py-3.5 font-semibold">Modified By</th>
+                      <th className="px-4 py-3.5 font-semibold">Date & Time</th>
+                      <th className="px-4 py-3.5 font-semibold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyPagination.items.map((item) => (
+                      <tr key={item.id} className="align-top">
+                        <td className="px-4 py-3.5 font-medium text-[var(--foreground)]">
+                          <div>{item.categoryLabel}</div>
+                          <div className="text-[11px] font-mono text-[var(--ink-muted)]">{item.category}</div>
+                        </td>
+                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">{item.classification}</td>
+                        <td className="px-4 py-3.5 text-[var(--ink-muted)]">
+                          {item.previousAmount !== null ? formatAmount(item.previousAmount) : <span className="italic text-xs">None</span>}
+                        </td>
+                        <td className="px-4 py-3.5 font-semibold text-[var(--foreground)]">
+                          {formatAmount(item.newAmount)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {item.priceWasLowBefore ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                              ▲ Lower Before
+                            </span>
+                          ) : item.priceWasHighBefore ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                              ▼ Higher Before
+                            </span>
+                          ) : item.priceMovement === "DELETED" ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                              ✕ Deleted
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                              ● Initial Rate
+                            </span>
+                          )}
+                          <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                            {item.priceWasLowBefore
+                              ? "Price was lower before"
+                              : item.priceWasHighBefore
+                              ? "Price was higher before"
+                              : item.priceMovement === "DELETED"
+                              ? "Entry deleted"
+                              : "Initial base rate"}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {item.difference !== 0 ? (
+                            <div className={`text-xs font-semibold ${item.difference > 0 ? "text-amber-700 dark:text-amber-300" : "text-blue-700 dark:text-blue-300"}`}>
+                              {item.difference > 0 ? "+" : ""}{formatAmount(item.difference)}
+                              {item.percentChange !== null ? (
+                                <span className="ml-1 text-[11px] font-normal opacity-80">
+                                  ({item.percentChange > 0 ? "+" : ""}{item.percentChange}%)
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[var(--ink-muted)]">-</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-xs">
+                          <div className="font-medium text-[var(--foreground)]">{item.actorName}</div>
+                          <div className="text-[11px] text-[var(--ink-muted)]">{item.actorRole}</div>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-[var(--ink-muted)]">
+                          {formatDate(item.createdAt)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <ReportRecordViewTrigger
+                            size="xs"
+                            payload={{
+                              title: `Price History • ${item.categoryLabel}`,
+                              subtitle: `${item.classification} • ${
+                                item.priceWasHighBefore
+                                  ? "Price was Higher Before"
+                                  : item.priceWasLowBefore
+                                  ? "Price was Lower Before"
+                                  : "Initial Rate"
+                              }`,
+                              badge: item.priceWasHighBefore
+                                ? "Higher Before"
+                                : item.priceWasLowBefore
+                                ? "Lower Before"
+                                : "Initial",
+                              summary: {
+                                headline: `${item.categoryLabel} (${item.classification})`,
+                                narrative: item.description,
+                                kpis: [
+                                  { label: "New Price", value: formatAmount(item.newAmount) },
+                                  {
+                                    label: "Previous Price",
+                                    value: item.previousAmount !== null ? formatAmount(item.previousAmount) : "None",
+                                  },
+                                  {
+                                    label: "Movement",
+                                    value: item.priceWasHighBefore
+                                      ? "Higher Before (Decreased)"
+                                      : item.priceWasLowBefore
+                                      ? "Lower Before (Increased)"
+                                      : "Initial Base",
+                                  },
+                                ],
+                              },
+                              generalInfo: [
+                                { label: "Business Category", value: item.categoryLabel },
+                                { label: "Category Key", value: item.category },
+                                { label: "Size Classification", value: item.classification },
+                                { label: "Modified By", value: `${item.actorName} (${item.actorRole})` },
+                                { label: "Date & Time", value: formatDate(item.createdAt) },
+                              ],
+                              details: {
+                                fields: [
+                                  {
+                                    label: "Previous Price (Before)",
+                                    value: item.previousAmount !== null ? formatAmount(item.previousAmount) : "N/A",
+                                  },
+                                  { label: "New Price (After)", value: formatAmount(item.newAmount) },
+                                  {
+                                    label: "Price Difference",
+                                    value:
+                                      item.difference !== 0
+                                        ? `${item.difference > 0 ? "+" : ""}${formatAmount(item.difference)}`
+                                        : "None",
+                                  },
+                                  {
+                                    label: "Percentage Change",
+                                    value: item.percentChange !== null ? `${item.percentChange > 0 ? "+" : ""}${item.percentChange}%` : "N/A",
+                                  },
+                                  {
+                                    label: "Historical Price Movement",
+                                    value: item.priceWasHighBefore
+                                      ? "Price was Higher Before (Rate Decreased)"
+                                      : item.priceWasLowBefore
+                                      ? "Price was Lower Before (Rate Increased)"
+                                      : "Initial Base Rate Setup",
+                                  },
+                                ],
+                              },
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            }
+            mobile={
+              filteredHistory.length === 0 ? (
+                <div className="p-5">
+                  <EmptyState
+                    title="No fee history found"
+                    description="Fee modifications will appear here."
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3 p-4">
+                  {historyPagination.items.map((item) => (
+                    <article key={item.id} className="app-surface p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-[var(--foreground)]">{item.categoryLabel}</p>
+                          <p className="ui-caption">{item.classification}</p>
+                        </div>
+                        {item.priceWasLowBefore ? (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                            ▲ Lower Before
+                          </span>
+                        ) : item.priceWasHighBefore ? (
+                          <span className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                            ▼ Higher Before
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                            ● Initial
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <span className="text-[var(--ink-muted)]">Previous: </span>
+                          <span>{item.previousAmount !== null ? formatAmount(item.previousAmount) : "None"}</span>
+                        </div>
+                        <div>
+                          <span className="text-[var(--ink-muted)]">New: </span>
+                          <span className="font-semibold text-[var(--foreground)]">{formatAmount(item.newAmount)}</span>
+                        </div>
+                      </div>
+                      <p className="mt-2 text-xs text-[var(--ink-muted)]">
+                        {item.actorName} • {formatDate(item.createdAt)}
+                      </p>
+                      <div className="mt-3 flex justify-end">
+                        <ReportRecordViewTrigger
+                          size="xs"
+                          payload={{
+                            title: `Price History • ${item.categoryLabel}`,
+                            subtitle: `${item.classification}`,
+                            badge: item.priceWasHighBefore ? "Higher Before" : item.priceWasLowBefore ? "Lower Before" : "Initial",
+                            summary: {
+                              headline: `${item.categoryLabel} (${item.classification})`,
+                              narrative: item.description,
+                              kpis: [
+                                { label: "New Price", value: formatAmount(item.newAmount) },
+                                { label: "Previous Price", value: item.previousAmount !== null ? formatAmount(item.previousAmount) : "None" },
+                              ],
+                            },
+                            generalInfo: [
+                              { label: "Category", value: item.categoryLabel },
+                              { label: "Classification", value: item.classification },
+                              { label: "Modified By", value: `${item.actorName} (${item.actorRole})` },
+                              { label: "Date & Time", value: formatDate(item.createdAt) },
+                            ],
+                            details: {
+                              fields: [
+                                { label: "Previous Price", value: item.previousAmount !== null ? formatAmount(item.previousAmount) : "None" },
+                                { label: "New Price", value: formatAmount(item.newAmount) },
+                                { label: "Difference", value: item.difference !== 0 ? formatAmount(item.difference) : "None" },
+                              ],
+                            },
+                          }}
+                        />
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )
+            }
+          />
+
+          {filteredHistory.length > 0 ? (
+            <PaginationControls
+              basePath="/superadmin/settings"
+              queryParams={{}}
+              mode="client"
+              isLoading={isLoadingHistory}
+              page={historyPagination.page}
+              pageSize={historyPageSize}
+              totalCount={historyPagination.totalCount}
+              totalPages={historyPagination.totalPages}
+              recordLabel="price revision records"
+              onPageChange={setHistoryPage}
+              onPageSizeChange={(nextSize) => {
+                setHistoryPageSize(nextSize);
+                setHistoryPage(1);
               }}
             />
           ) : null}

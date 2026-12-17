@@ -270,6 +270,32 @@ export async function listBploApplicationsPaginated(
   return buildPaginatedResult(rows.map(mapBploQueueRow), totalCount, page, pageSize);
 }
 
+export type BploQueueStatusCounts = Record<NonNullable<BploQueueFilters["status"]>, number>;
+
+/**
+ * Per-status counts for the queue status tabs. Applies the search and type
+ * filters but ignores the status filter, so every tab shows its own total.
+ */
+export async function countBploQueueByStatus(
+  filters: Omit<BploQueueFilters, "status"> = {}
+): Promise<BploQueueStatusCounts> {
+  const grouped = await prisma.businessApplication.groupBy({
+    by: ["status"],
+    where: buildBploQueueWhere({ ...filters, status: "ALL" }),
+    _count: { _all: true },
+  });
+
+  const counts: BploQueueStatusCounts = { ALL: 0, SUBMITTED: 0, UNDER_REVIEW: 0, RETURNED_FOR_CORRECTION: 0 };
+  for (const group of grouped) {
+    const status = group.status as keyof BploQueueStatusCounts;
+    if (status in counts && status !== "ALL") {
+      counts[status] = group._count._all;
+      counts.ALL += group._count._all;
+    }
+  }
+  return counts;
+}
+
 export async function getBploApplicationDetail(applicationId: string) {
   const row = await prisma.businessApplication.findUnique({
     where: { businessApplicationId: applicationId },

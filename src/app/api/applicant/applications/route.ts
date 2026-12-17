@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { safeApiErrorMessage } from "@/lib/api-errors";
 import {
   ApplicantEligibilityError,
   DuplicateBusinessIdentityError,
+  FLAGGED_BUSINESS_NAME_MESSAGE,
+  FlaggedBusinessNameError,
   listApplicantApplications,
   saveApplicantApplication,
   SubmitValidationError,
@@ -15,6 +17,17 @@ import {
 } from "@/lib/applicant-api";
 import type { SaveApplicationInput } from "@/lib/applicant-types";
 import { logApplicationAction } from "@/lib/audit-log";
+import {
+  assessBusinessName,
+  BusinessNameVerificationRequiredError,
+  buildBusinessNameVerificationErrorBody,
+  toApplicantBusinessNameResult,
+} from "@/lib/business-name-check";
+import {
+  BUSINESS_NAME_CHECK_MAX_LENGTH,
+  BUSINESS_NAME_CHECK_MIN_LENGTH,
+} from "@/lib/business-name-check-shared";
+import { prisma } from "@/lib/prisma";
 import {
   buildDocumentMaxSizeError,
   DOCUMENT_UPLOAD_ERROR_MAX_SIZE,
@@ -71,10 +84,55 @@ function extractValidationFieldKey(message: string): string {
   return message.trim().split(/\s+/)[0] ?? message.trim();
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const authContext = await resolveApplicantSessionContext();
   if (authContext.ok === false) {
     return NextResponse.json({ error: authContext.error }, { status: authContext.status });
+  }
+
+  const url = new URL(req.url);
+  const checkBusinessName = url.searchParams.get("checkBusinessName");
+  if (checkBusinessName !== null) {
+    const trimmedName = checkBusinessName.trim();
+    if (trimmedName.length > BUSINESS_NAME_CHECK_MAX_LENGTH) {
+      return NextResponse.json({ error: "Business name is too long." }, { status: 400 });
+    }
+    if (trimmedName.length < BUSINESS_NAME_CHECK_MIN_LENGTH) {
+      return NextResponse.json({ businessNameCheck: null, flagged: false, error: null });
+    }
+
+    const rawApplicationId = url.searchParams.get("applicationId")?.trim() ?? "";
+    // Only exclude an application the applicant actually owns.
+    const ownApplication = rawApplicationId
+      ? await prisma.businessApplication.findFirst({
+          where: { businessApplicationId: rawApplicationId, applicantId: authContext.applicantId },
+          select: { businessApplicationId: true },
+        })
+      : null;
+
+    try {
+      const assessment = await assessBusinessName({
+        businessName: trimmedName,
+        applicantId: authContext.applicantId,
+        excludeApplicationId: ownApplication?.businessApplicationId ?? null,
+      });
+      const flagged = assessment.matches.some((m) => m.matchKind === "EXACT" && m.hasUnresolvedIssues);
+      return NextResponse.json({
+        businessNameCheck: toApplicantBusinessNameResult(assessment),
+        // Kept for backward compatibility with older clients.
+        flagged,
+        error: flagged ? FLAGGED_BUSINESS_NAME_MESSAGE : null,
+      });
+    } catch (error) {
+      console.error(
+        "[ApplicantApplicationsAPI] business-name-check-failed",
+        error instanceof Error ? error.message : String(error)
+      );
+      return NextResponse.json(
+        { error: "Unable to check the business name right now. It will be validated again on submission." },
+        { status: 503 }
+      );
+    }
   }
 
   const rows = await listApplicantApplications(authContext.applicantId);
@@ -391,6 +449,22 @@ export async function POST(req: Request) {
             missingDocuments: error.detail.missingDocuments,
           },
           { status: 400 }
+        );
+      }
+
+      if (error instanceof BusinessNameVerificationRequiredError) {
+        return NextResponse.json(buildBusinessNameVerificationErrorBody(error), { status: 409 });
+      }
+
+      if (error instanceof FlaggedBusinessNameError) {
+        return NextResponse.json(
+          {
+            error: FLAGGED_BUSINESS_NAME_MESSAGE,
+            duplicateField: "businessName",
+            fieldErrors: { businessName: FLAGGED_BUSINESS_NAME_MESSAGE },
+            message: FLAGGED_BUSINESS_NAME_MESSAGE,
+          },
+          { status: 409 }
         );
       }
 
